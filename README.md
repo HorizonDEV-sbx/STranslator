@@ -29,3 +29,7 @@ Documentazione completa, stato delle verifiche, problemi noti e note per gioco: 
 - Usa solo giochi che possiedi su Steam. Non tocca DRM né anti-cheat; i giochi con anti-cheat a livello kernel non funzionano.
 - Non è supportato da Valve, dal progetto Wine né da Sikarugir. Aggiornamenti di Steam, dei giochi o di macOS possono romperlo.
 - Il motore Sikarugir non è autenticato da Apple: usarlo significa fidarsi di quel progetto. Questo repository non lo ridistribuisce, lo scarica dalle release ufficiali.
+
+## Licenza
+
+[MIT](LICENSE) per il codice di questo repository. Non copre Sikarugir, Wine, Steam né i giochi, che hanno le proprie condizioni.
