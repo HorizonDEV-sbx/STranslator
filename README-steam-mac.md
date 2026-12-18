@@ -78,12 +78,27 @@ Il motore non è autenticato da Apple: usarlo significa fidarsi del progetto Sik
 
 Il disco `Z:` dà ancora ai programmi Windows accesso al resto del Mac, nei limiti dei permessi di macOS: installa solo software fidato.
 
+## Correzioni
+
+Le correzioni sono reversibili e controllano di agire solo sui file per cui sono state scritte.
+
+| Correzione | Cosa risolve | Cosa cambia | Come annullarla |
+| --- | --- | --- | --- |
+| Video dei giochi Unreal Engine | Video neri o invisibili nei giochi che usano Electra/Media Foundation, come Femme in Drunken Goddess Reflux | 4 byte di `SharedSupport/wine/lib/wine/x86_64-windows/winegstreamer.dll`: il decodificatore H.264 dichiara `MF_SA_D3D_AWARE` e `MF_SA_D3D11_AWARE` = 0 e consegna i fotogrammi in memoria normale invece che come texture D3D11 NV12, che Metal non crea. Solo se il file ha SHA-256 `49a9b6b3…` (motore 10.0_8); il risultato deve avere `56db490c…`. | Interruttore in **Correzioni**, a Steam chiuso: rimette i 4 byte e il file torna identico all'originale. |
+| DLSS → MetalFX | Con D3DMetal e MetalFX attivo, l'opzione DLSS non compare nei giochi (Sikarugir issue 314) | Aggiunge a `prefix/system.reg` la chiave `HKLM\System\ControlSet001\Services\nvlddmkm\NGXCore`, valore `NGXPath` = `C:\Windows\System32`. Si attiva da sola all'avvio quando il profilo usa D3DMetal con MetalFX. | A Steam chiuso, togli da `system.reg` la sezione `NGXCore` (3 righe in fondo al file). La chiave è innocua anche se resta. |
+
+Problemi senza correzione:
+
+- **Anti-cheat a livello kernel** (Easy Anti-Cheat, BattlEye, Ricochet, EA Javelin, ACE): aggirarli non è consentito e porta al ban dell'account.
+- **Counter-Strike 2 e Deadlock:** rischio di blocco VAC segnalato con Sikarugir (issue 301); non c'è una correzione sicura.
+- **KinitoPET:** sfondo nero, finte app della fotocamera e di Paint, volume: dipendono da funzioni di Windows che Wine non imita.
+
 ## Note per gioco
 
 | Gioco | Stato atteso | Note |
 |---|---|---|
 | KinitoPET (2075070) | Funziona con problemi (ProtonDB Bronze, 25 rapporti Linux; nessun rapporto Mac) | Unity, nessun anti-cheat. Noti sotto Wine: sfondo nero al posto del wallpaper, app finte (fotocamera, Paint) che non si aprono, volume non modificato dal gioco, crash premendo "Print" dopo il minigioco di Sam, possibili blocchi di un messaggio. Se il gioco chiede la fotocamera, macOS lo chiede a SteamWindows: puoi rifiutare. |
-| Drunken Goddess Reflux (4150720) | Funziona con problemi gravi su Mac (ProtonDB Platinum su Linux, 188 rapporti) | Unreal Engine 5, nessun anti-cheat, circa 2 GB. Su Mac i video non si vedono, e Femme è un video: con un motore Sikarugir 10.0_6 e DXMT risulta invisibile (highball-db issue 1817); con DXVK immagine verde e crash. D3DMetal non ancora provato. Il nostro winegstreamer.dll (SHA-256 49a9b6b3…) non ha il blocco NV12 di CrossOver: la causa probabile è l'uscita video come texture D3D (MF_SA_D3D11_AWARE). Correzione nota per CrossOver: MacGameFix "Unreal Engine videos"; per WineCX 11.17: Bridgeplay issue 6288. Segnalato anche un caso di tastiera che non risponde su M4. |
+| Drunken Goddess Reflux (4150720) | Funziona con problemi su Mac; correzione disponibile, **non ancora provata nel gioco** (ProtonDB Platinum su Linux, 188 rapporti) | Unreal Engine 5, nessun anti-cheat, circa 2 GB. Senza correzione i video non si vedono, e Femme è un video (highball-db issue 1817). STranslator attiva da sola la correzione «Video dei giochi Unreal Engine» quando lo avvii con **Gioca**; se lo avvii dalla libreria di Steam, attivala prima a mano. Segnalato anche un caso di tastiera che non risponde su M4. |
 
 ## Limiti
 

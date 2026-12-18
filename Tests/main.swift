@@ -65,6 +65,38 @@ try "\"AppState\"\n{\n\t\"appid\"\t\t\"10\"\n\t\"name\"\t\t\"Gioco di Prova\"\n}
 check(b.installedGames() == [Game(id: "10", name: "Gioco di Prova")], "elenco giochi")
 do { try await b.launch(appID: "10 -x"); check(false, "ID non valido rifiutato") } catch { check(error.localizedDescription.contains("ID"), "ID non valido rifiutato") }
 
+// Correzione video: dati sintetici, file sconosciuto, DLL vero (copiato, se presente)
+var synthetic = [UInt8](repeating: 0x90, count: 0x40000)
+for o in VideoFix.offsets { synthetic.replaceSubrange(o - 2 ... o + 3, with: [0x41, 0xb8, 1, 0, 0, 0]) }
+let on = try VideoFix.setting(Data(synthetic), to: 0)
+try check(try VideoFix.setting(on, to: 1) == Data(synthetic) && on != Data(synthetic), "correzione video reversibile")
+check((try? VideoFix.setting(on, to: 0)) == nil && (try? VideoFix.setting(Data(count: 16), to: 0)) == nil, "contenuto inatteso rifiutato")
+let dll = b.gstreamerDLL
+try fm.createDirectory(at: dll.deletingLastPathComponent(), withIntermediateDirectories: true)
+try Data("sconosciuto".utf8).write(to: dll)
+check(b.videoFixState == .unknown && (try? b.setVideoFix(true)) == nil && (try? String(contentsOf: dll, encoding: .utf8)) == "sconosciuto", "DLL sconosciuto non toccato")
+let real = fm.homeDirectoryForCurrentUser.appendingPathComponent("Applications/STranslator/SteamWindows.app/Contents/SharedSupport/wine/lib/wine/x86_64-windows/winegstreamer.dll")
+if (try? VideoFix.sha256(Data(contentsOf: real))) == VideoFix.originalSHA {
+    try fm.removeItem(at: dll); try fm.copyItem(at: real, to: dll)
+    try b.setVideoFix(true)
+    check(b.videoFixState == .patched, "DLL vero corretto")
+    try b.prepareFixes(for: "4150720", profile: Profile())
+    try b.setVideoFix(false)
+    check(b.videoFixState == .original, "DLL vero ripristinato identico")
+    try b.prepareFixes(for: "4150720", profile: Profile())
+    check(b.videoFixState == .patched, "correzione automatica per Drunken Goddess Reflux")
+} else { print("saltato: DLL vero non disponibile") }
+
+// Correzione DLSS → MetalFX
+try fm.createDirectory(at: b.systemRegistry.deletingLastPathComponent(), withIntermediateDirectories: true)
+try "WINE REGISTRY Version 2\n".write(to: b.systemRegistry, atomically: true, encoding: .utf8)
+try b.prepareFixes(for: nil, profile: Profile(renderer: .dxmt, metalFX: true))
+check(!b.hasNGXPath, "NGXPath non aggiunto senza D3DMetal")
+try b.prepareFixes(for: nil, profile: Profile(renderer: .d3dmetal, metalFX: true))
+try b.ensureNGXPath()
+let reg = try String(contentsOf: b.systemRegistry, encoding: .utf8)
+check(reg.components(separatedBy: "nvlddmkm\\\\NGXCore]").count == 2 && reg.contains("\"NGXPath\"=\"C:\\\\Windows\\\\System32\""), "NGXPath aggiunto una volta")
+
 check(!b.isRunning, "nessun processo attivo")
 let fake = b.wrapper.appendingPathComponent("Contents/SharedSupport/wine/wineserver")
 try sh("echo 'int sleep(int);int main(){sleep(60);}' > '\(src.path)/s.c'; clang -w '\(src.path)/s.c' -o '\(fake.path)'")

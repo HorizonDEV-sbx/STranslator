@@ -34,6 +34,7 @@ final class Model: ObservableObject {
     @Published var running = false
     @Published var macSteamRunning = false
     @Published var games: [Game] = []
+    @Published var videoFix: VideoFixState = .unknown
     @Published var settings = Settings() { didSet { saveSettings() } }
     @Published var busy: String?
     @Published var fraction: Double?
@@ -51,6 +52,7 @@ final class Model: ObservableObject {
         ready = bridge.isReady
         running = ready && bridge.isRunning
         macSteamRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: "com.valvesoftware.steam").isEmpty
+        videoFix = ready ? bridge.videoFixState : .unknown
         let found = ready ? bridge.installedGames() : []
         if found != games { games = found }
     }
@@ -92,6 +94,10 @@ final class Model: ObservableObject {
             try await bridge.launch(appID: game?.id)
             try await Task.sleep(for: .seconds(5))
         }
+    }
+    func setVideoFix(_ enabled: Bool) {
+        do { try bridge.setVideoFix(enabled) } catch { self.error = error.localizedDescription }
+        refresh()
     }
     func forceStop() { perform("Chiudo Steam…") { [bridge] in try await bridge.forceStop() } }
     func uninstall() {
@@ -179,6 +185,16 @@ struct ContentView: View {
             ProfileEditor(profile: $model.settings.general)
         } header: { Text("Grafica predefinita") } footer: {
             Text("Le modifiche valgono dal prossimo avvio di Steam.")
+        }
+        Section {
+            Toggle("Video dei giochi Unreal Engine", isOn: Binding(
+                get: { model.videoFix == .patched },
+                set: { model.setVideoFix($0) }))
+                .disabled(model.videoFix == .unknown || model.running || model.busy != nil)
+        } header: { Text("Correzioni") } footer: {
+            Text(model.videoFix == .unknown
+                 ? "Non disponibile: il motore installato non è quello previsto."
+                 : "Mostra i video che restano neri o invisibili, come Femme in Drunken Goddess Reflux. Si attiva da sola per i giochi che ne hanno bisogno. Cambiala a Steam chiuso. DLSS → MetalFX si attiva da sola quando abiliti MetalFX con D3DMetal.")
         }
         Section("Giochi installati") {
             if model.games.isEmpty {

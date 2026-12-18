@@ -8,7 +8,7 @@ app="$work/STranslator.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$work/icon.iconset" dist
 
 swiftc -O -swift-version 5 -parse-as-library -target arm64-apple-macosx14.6 \
-  Sources/Core.swift Sources/App.swift -o "$app/Contents/MacOS/STranslator"
+  Sources/Core.swift Sources/Fixes.swift Sources/App.swift -o "$app/Contents/MacOS/STranslator"
 swift scripts/icon.swift "$work/icon.iconset"
 iconutil -c icns "$work/icon.iconset" -o "$app/Contents/Resources/AppIcon.icns"
 cat > "$app/Contents/Info.plist" <<'PLIST'

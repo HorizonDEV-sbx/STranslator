@@ -284,7 +284,9 @@ final class Bridge {
         if let appID, appID.isEmpty || !appID.allSatisfy({ $0.isASCII && $0.isNumber }) {
             throw BridgeError.message("ID gioco non valido: \(appID)")
         }
-        try apply(loadSettings().profile(for: appID), flags: appID.map { "-applaunch \($0)" } ?? "")
+        let profile = loadSettings().profile(for: appID)
+        try prepareFixes(for: appID, profile: profile)
+        try apply(profile, flags: appID.map { "-applaunch \($0)" } ?? "")
         try await run("/usr/bin/open", [wrapper.path], log: "launch.log")
     }
 
