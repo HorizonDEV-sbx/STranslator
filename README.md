@@ -12,7 +12,11 @@ Steam e i giochi restano programmi Windows: vengono tradotti da Wine, Rosetta 2 
 
 ## Requisiti
 
-Mac Apple Silicon, macOS 14.6 o successivo, Rosetta 2, Xcode o Command Line Tools per compilare.
+Mac Apple Silicon, macOS 14.6 o successivo, Rosetta 2. Xcode o Command Line Tools solo per compilare.
+
+## Scaricare
+
+Scarica lo zip dalla [pagina delle release](https://github.com/HorizonDEV-sbx/STranslator/releases/latest), aprilo e sposta STranslator in Applicazioni. L'app non è autenticata da Apple: se macOS la blocca al primo avvio, vai in Impostazioni di Sistema > Privacy e sicurezza e scegli **Apri comunque**.
 
 ## Compilare e installare
 

@@ -183,18 +183,14 @@ struct ContentView: View {
         }
         Section {
             ProfileEditor(profile: $model.settings.general)
-        } header: { Text("Grafica predefinita") } footer: {
-            Text("Le modifiche valgono dal prossimo avvio di Steam.")
-        }
+        } header: { Text("Grafica predefinita") }
         Section {
             Toggle("Video dei giochi Unreal Engine", isOn: Binding(
                 get: { model.videoFix == .patched },
                 set: { model.setVideoFix($0) }))
                 .disabled(model.videoFix == .unknown || model.running || model.busy != nil)
         } header: { Text("Correzioni") } footer: {
-            Text(model.videoFix == .unknown
-                 ? "Non disponibile: il motore installato non è quello previsto."
-                 : "Mostra i video che restano neri o invisibili, come Femme in Drunken Goddess Reflux. Si attiva da sola per i giochi che ne hanno bisogno. Cambiala a Steam chiuso. DLSS → MetalFX si attiva da sola quando abiliti MetalFX con D3DMetal.")
+            if model.videoFix == .unknown { Text("Non disponibile: il motore installato non è quello previsto.") }
         }
         Section("Giochi installati") {
             if model.games.isEmpty {
