@@ -101,6 +101,7 @@ final class Bridge {
     }
 
     private var fm: FileManager { .default }
+    var shortcutFolders = Bridge.defaultShortcutFolders
     // Nessuno spazio nel nome: riduce i rischi con gli script interni del wrapper.
     var wrapper: URL { root.appendingPathComponent("SteamWindows.app") }
     var downloads: URL { root.appendingPathComponent("Downloads") }
@@ -178,11 +179,15 @@ final class Bridge {
     }
 
     func apply(_ profile: Profile, program: String = "/Program Files (x86)/Steam/Steam.exe", flags: String = "") throws {
+        try updatePlist(profile.plistValues(program: program, flags: flags))
+    }
+
+    private func updatePlist(_ values: [String: Any]) throws {
         let data = try Data(contentsOf: infoPlist)
         guard var plist = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else {
             throw BridgeError.message("La configurazione dell'ambiente non è leggibile.")
         }
-        plist.merge(profile.plistValues(program: program, flags: flags)) { _, new in new }
+        plist.merge(values) { _, new in new }
         try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
             .write(to: infoPlist, options: .atomic)
     }
@@ -278,11 +283,14 @@ final class Bridge {
 
     func launch(appID: String? = nil) async throws {
         guard isReady else { throw BridgeError.message("Completa prima l'installazione.") }
-        guard !isRunning else {
-            throw BridgeError.message("Steam per Windows è già aperto. Avvia il gioco dalla sua libreria, oppure chiudilo e riprova.")
-        }
-        if let appID, appID.isEmpty || !appID.allSatisfy({ $0.isASCII && $0.isNumber }) {
-            throw BridgeError.message("ID gioco non valido: \(appID)")
+        if let appID, !Self.isValidAppID(appID) { throw BridgeError.message("ID gioco non valido: \(appID)") }
+        if isRunning {
+            // Un secondo avvio passa la richiesta allo Steam già aperto. La grafica resta quella in uso.
+            guard let appID else { throw BridgeError.message("Steam per Windows è già aperto.") }
+            if VideoFix.games.contains(appID) { try setVideoFix(true) }
+            try updatePlist(["Program Flags": "-applaunch \(appID)"])
+            try await run("/usr/bin/open", ["-n", wrapper.path], log: "launch.log")
+            return
         }
         let profile = loadSettings().profile(for: appID)
         try prepareFixes(for: appID, profile: profile)
@@ -319,6 +327,7 @@ final class Bridge {
     func uninstall() throws {
         guard !isRunning else { throw BridgeError.message("Chiudi prima Steam per Windows.") }
         try fm.trashItem(at: root, resultingItemURL: nil)
+        for app in shortcuts().values { try fm.trashItem(at: app, resultingItemURL: nil) }
     }
 
     // MARK: Utilità
@@ -406,7 +415,7 @@ final class Bridge {
 
 // MARK: - Download con avanzamento
 
-private final class Downloader: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+final class Downloader: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
     private let destination: URL
     private let progress: @Sendable (Int64) -> Void
     private var continuation: CheckedContinuation<Void, Error>?

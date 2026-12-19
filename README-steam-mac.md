@@ -57,8 +57,21 @@ Nessun `sudo`, nessuna modifica alle impostazioni di sistema.
 
 Il motore non è autenticato da Apple: usarlo significa fidarsi del progetto Sikarugir. Non scaricare nulla da `sikarugir.com`, che il progetto indica come sito estraneo.
 
+## Collegamenti ai giochi
+
+Nella riga di ogni gioco attiva **Collegamento in Applicazioni**, oppure usa **Aggiungi tutti i giochi ad Applicazioni**. Compaiono anche in Spotlight, con la copertina che Steam ha già salvato.
+
+- Un collegamento è una piccola app che esegue `STranslator --launch <AppID>`: funziona a Steam chiuso o già aperto. A Steam aperto resta attiva la grafica in uso.
+- Se esiste già un'app con lo stesso nome non viene toccata: il collegamento diventa «Nome (Steam Windows)».
+- Disattivando l'interruttore il collegamento va nel Cestino e il gioco resta installato. «Disinstalla tutto» rimuove anche i collegamenti. Se disinstalli un gioco da Steam, togli il collegamento a mano.
+
 ## Aggiornare, salvare, rimuovere
 
+- **STranslator**: dalla 0.2.0 si aggiorna dalla sezione **Aggiornamenti**.
+  - *Automatico* (predefinito): controlla GitHub all'apertura e poi una volta al giorno, scarica e installa. Non riavvia mai l'app da solo: la versione nuova parte premendo **Riavvia** o alla riapertura.
+  - *Manuale*: spegni l'interruttore e usa **Cerca aggiornamenti**. Da terminale: `/Applications/STranslator.app/Contents/MacOS/STranslator --update`.
+  - Prima di sostituire l'app controlla provenienza, SHA-256 pubblicato da GitHub, identificativo, versione e integrità della firma. L'app non ha una firma Apple Developer, quindi la sicurezza dipende dall'account GitHub del progetto.
+  - Ogni release deve avere il tag `vX.Y.Z` e un file `STranslator-X.Y.Z.zip`. La versione si imposta in `scripts/build.sh`.
 - **Steam e giochi**: si aggiornano da soli dentro Steam.
 - **Motore**: versioni e checksum sono in `Sources/Core.swift`. Non passare a 11.0_1 senza provare: è segnalato il login tutto nero. La modifica vale per le nuove installazioni.
 - **Backup** (a Steam chiuso): `ditto ~/Applications/STranslator ~/Desktop/STranslator-backup`

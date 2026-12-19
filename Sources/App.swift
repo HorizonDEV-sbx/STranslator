@@ -5,15 +5,41 @@ import SwiftUI
 @main
 enum Main {
     static func main() async {
-        // Uso da script: STranslator --launch [AppID]
+        // Uso da script: STranslator --launch [AppID] [--alert], STranslator --update
         let arguments = CommandLine.arguments
+        if arguments.contains("--update") { await update(); return }
         guard let index = arguments.firstIndex(of: "--launch") else { STranslatorApp.main(); return }
         do {
-            try await Bridge().launch(appID: arguments.indices.contains(index + 1) ? arguments[index + 1] : nil)
+            let next = arguments.indices.contains(index + 1) ? arguments[index + 1] : nil
+            try await Bridge().launch(appID: next == "--alert" ? nil : next)
         } catch {
-            FileHandle.standardError.write(Data((error.localizedDescription + "\n").utf8))
-            exit(1)
+            if arguments.contains("--alert") { alert(error.localizedDescription) }
+            fail(error)
         }
+    }
+
+    private static func update() async {
+        do {
+            let updater = Updater()
+            guard let release = try await updater.check() else { print("STranslator \(updater.current) è aggiornato."); return }
+            try await updater.install(release)
+            print("Installata la versione \(release.version).")
+        } catch { fail(error) }
+    }
+
+    private static func fail(_ error: Error) -> Never {
+        FileHandle.standardError.write(Data((error.localizedDescription + "\n").utf8))
+        exit(1)
+    }
+
+    /// Per i collegamenti in Applicazioni, che non hanno una finestra.
+    private static func alert(_ message: String) {
+        NSApplication.shared.setActivationPolicy(.accessory)
+        NSApplication.shared.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = "Il gioco non è stato avviato"
+        alert.informativeText = message
+        alert.runModal()
     }
 }
 
@@ -23,7 +49,12 @@ struct STranslatorApp: App {
         Window("STranslator", id: "main") {
             ContentView().environmentObject(model).frame(minWidth: 560, minHeight: 520)
         }
-        .defaultSize(width: 640, height: 640)
+        .defaultSize(width: 640, height: 760)
+        .commands {
+            CommandGroup(after: .appInfo) {
+                Button("Cerca aggiornamenti…") { model.checkForUpdates() }.disabled(model.updating)
+            }
+        }
     }
 }
 
@@ -39,6 +70,17 @@ final class Model: ObservableObject {
     @Published var busy: String?
     @Published var fraction: Double?
     @Published var error: String?
+    @Published var shortcuts: [String: URL] = [:]
+    @Published var updateStatus = ""
+    @Published var updating = false
+    @Published var newRelease: Release?
+    @Published var restartNeeded = false
+    @Published var autoUpdate = UserDefaults.standard.object(forKey: "autoUpdate") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(autoUpdate, forKey: "autoUpdate"); automaticUpdate() }
+    }
+    private let updater = Updater()
+    private var lastCheck: Date?
+    var version: String { updater.current }
     private var task: Task<Void, Never>?
     private var loaded = false
 
@@ -55,6 +97,65 @@ final class Model: ObservableObject {
         videoFix = ready ? bridge.videoFixState : .unknown
         let found = ready ? bridge.installedGames() : []
         if found != games { games = found }
+        let links = ready ? bridge.shortcuts() : [:]
+        if links != shortcuts { shortcuts = links }
+        automaticUpdate()
+    }
+
+    // MARK: Aggiornamenti
+
+    /// All'apertura e poi una volta al giorno: scarica e installa senza chiedere, ma non riavvia mai l'app da solo.
+    private func automaticUpdate() {
+        guard loaded, autoUpdate, !updating, !restartNeeded, lastCheck.map({ Date().timeIntervalSince($0) > 86_400 }) ?? true else { return }
+        checkForUpdates(install: true)
+    }
+
+    func checkForUpdates(install: Bool = false) {
+        guard !updating, !restartNeeded else { return }
+        updating = true
+        lastCheck = Date()
+        updateStatus = "Cerco aggiornamenti…"
+        Task {
+            do {
+                newRelease = try await updater.check()
+                updateStatus = newRelease.map { "Disponibile la versione \($0.version)" } ?? "Aggiornato"
+                updating = false
+                if install { installUpdate() }
+            } catch {
+                updateStatus = "Controllo non riuscito: \(error.localizedDescription)"
+                updating = false
+            }
+        }
+    }
+
+    func installUpdate() {
+        guard let release = newRelease, !updating else { return }
+        updating = true
+        updateStatus = "Installo la versione \(release.version)…"
+        Task {
+            do {
+                try await updater.install(release)
+                newRelease = nil
+                restartNeeded = true
+                updateStatus = "Versione \(release.version) installata: riavvia per usarla"
+            } catch { updateStatus = "Aggiornamento non riuscito: \(error.localizedDescription)" }
+            updating = false
+        }
+    }
+
+    func restart() {
+        do { try updater.reopenAfterExit(); NSApp.terminate(nil) } catch { self.error = error.localizedDescription }
+    }
+
+    // MARK: Collegamenti
+
+    func setShortcut(_ enabled: Bool, for list: [Game]) {
+        do {
+            for game in list {
+                if enabled { try bridge.addShortcut(for: game) } else { try bridge.removeShortcut(for: game.id) }
+            }
+        } catch { self.error = error.localizedDescription }
+        refresh()
     }
 
     private func saveSettings() {
@@ -121,6 +222,7 @@ struct ContentView: View {
     var body: some View {
         Form {
             if model.ready { home } else { setup }
+            updates
         }
         .formStyle(.grouped)
         .safeAreaInset(edge: .bottom) { if let busy = model.busy { progress(busy) } }
@@ -144,7 +246,7 @@ struct ContentView: View {
         .confirmationDialog("Spostare tutto nel Cestino?", isPresented: $confirmUninstall) {
             Button("Sposta nel Cestino", role: .destructive) { model.uninstall() }
             Button("Annulla", role: .cancel) {}
-        } message: { Text("Include Steam per Windows, i giochi installati e i salvataggi non presenti su Steam Cloud.") }
+        } message: { Text("Include Steam per Windows, i giochi installati, i loro collegamenti in Applicazioni e i salvataggi non presenti su Steam Cloud.") }
     }
 
     @ViewBuilder private var setup: some View {
@@ -197,6 +299,31 @@ struct ContentView: View {
                 Text("Installa un gioco da Steam per Windows e comparirà qui.").foregroundStyle(.secondary)
             }
             ForEach(model.games) { GameRow(game: $0) }
+            let missing = model.games.filter { model.shortcuts[$0.id] == nil }
+            if !missing.isEmpty {
+                Button("Aggiungi tutti i giochi ad Applicazioni") { model.setShortcut(true, for: missing) }
+            }
+        }
+    }
+
+    private var updates: some View {
+        Section("Aggiornamenti") {
+            Toggle("Aggiorna automaticamente", isOn: $model.autoUpdate)
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("STranslator \(model.version)")
+                    if !model.updateStatus.isEmpty { Text(model.updateStatus).font(.callout).foregroundStyle(.secondary) }
+                }
+                Spacer()
+                if model.updating { ProgressView().controlSize(.small) }
+                if model.restartNeeded {
+                    Button("Riavvia") { model.restart() }.disabled(model.busy != nil)
+                } else if let release = model.newRelease {
+                    Button("Installa \(release.version)") { model.installUpdate() }.disabled(model.updating)
+                } else {
+                    Button("Cerca aggiornamenti") { model.checkForUpdates() }.disabled(model.updating)
+                }
+            }
         }
     }
 
@@ -258,6 +385,8 @@ struct GameRow: View {
     }
     var body: some View {
         DisclosureGroup {
+            Toggle("Collegamento in Applicazioni", isOn: Binding(
+                get: { model.shortcuts[game.id] != nil }, set: { model.setShortcut($0, for: [game]) }))
             Toggle("Usa impostazioni proprie", isOn: custom)
             if custom.wrappedValue { ProfileEditor(profile: profile) }
         } label: {
@@ -265,8 +394,8 @@ struct GameRow: View {
                 Text(game.name)
                 Spacer()
                 Button("Gioca") { model.launch(game) }
-                    .disabled(model.running || model.busy != nil)
-                    .help(model.running ? "Steam è già aperto: avvia il gioco dalla sua libreria" : "Avvia \(game.name)")
+                    .disabled(model.busy != nil)
+                    .help("Avvia \(game.name)")
             }
         }
     }

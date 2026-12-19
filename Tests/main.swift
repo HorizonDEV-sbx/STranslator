@@ -76,8 +76,9 @@ try fm.createDirectory(at: dll.deletingLastPathComponent(), withIntermediateDire
 try Data("sconosciuto".utf8).write(to: dll)
 check(b.videoFixState == .unknown && (try? b.setVideoFix(true)) == nil && (try? String(contentsOf: dll, encoding: .utf8)) == "sconosciuto", "DLL sconosciuto non toccato")
 let real = fm.homeDirectoryForCurrentUser.appendingPathComponent("Applications/STranslator/SteamWindows.app/Contents/SharedSupport/wine/lib/wine/x86_64-windows/winegstreamer.dll")
-if (try? VideoFix.sha256(Data(contentsOf: real))) == VideoFix.originalSHA {
+if let hash = try? VideoFix.sha256(Data(contentsOf: real)), [VideoFix.originalSHA, VideoFix.patchedSHA].contains(hash) {
     try fm.removeItem(at: dll); try fm.copyItem(at: real, to: dll)
+    try b.setVideoFix(false)
     try b.setVideoFix(true)
     check(b.videoFixState == .patched, "DLL vero corretto")
     try b.prepareFixes(for: "4150720", profile: Profile())
@@ -96,6 +97,63 @@ try b.prepareFixes(for: nil, profile: Profile(renderer: .d3dmetal, metalFX: true
 try b.ensureNGXPath()
 let reg = try String(contentsOf: b.systemRegistry, encoding: .utf8)
 check(reg.components(separatedBy: "nvlddmkm\\\\NGXCore]").count == 2 && reg.contains("\"NGXPath\"=\"C:\\\\Windows\\\\System32\""), "NGXPath aggiunto una volta")
+
+// Collegamenti ai giochi
+let links = tmp.appendingPathComponent("Applicazioni finte"), stub = tmp.appendingPathComponent("L'app/STranslator.app")
+try fm.createDirectory(at: links.appendingPathComponent("Gioco- di Prova.app"), withIntermediateDirectories: true)
+try sh("mkdir -p \"$0\"".replacingOccurrences(of: "$0", with: stub.appendingPathComponent("Contents/MacOS").path))
+try "#!/bin/bash\necho \"$@\" > \"\(tmp.path)/args\"\n".write(to: stub.appendingPathComponent("Contents/MacOS/STranslator"), atomically: true, encoding: .utf8)
+try sh("chmod +x \"\(stub.path)/Contents/MacOS/STranslator\"")
+b.shortcutFolders = [links]
+let game = Game(id: "10", name: "Gioco: di Prova")
+try b.addShortcut(for: game, launcher: stub); try b.addShortcut(for: game, launcher: stub)
+let link = b.shortcuts()["10"]
+check(b.shortcuts().count == 1 && link?.lastPathComponent == "Gioco- di Prova (Steam Windows).app", "collegamento creato una volta, senza toccare un'app omonima")
+try sh("open -W \"\(link!.path)\"")
+check((try? String(contentsOf: tmp.appendingPathComponent("args"), encoding: .utf8)) == "--launch 10 --alert\n", "il collegamento chiama STranslator con l'ID giusto")
+check((try? b.addShortcut(for: Game(id: "1; rm", name: "x"), launcher: stub)) == nil, "collegamento con ID non valido rifiutato")
+check(Bridge.fileName("../a/b", fallback: "1") == "-a-b" && Bridge.fileName("...", fallback: "1") == "Gioco 1", "nomi di file sicuri")
+
+// Aggiornamenti
+check(Updater.isNewer("0.10.0", than: "0.9.1") && !Updater.isNewer("0.2.0", than: "0.2.0") && !Updater.isNewer("0.1.9", than: "0.2"), "confronto versioni")
+func bundle(_ path: URL, _ version: String) throws {
+    try sh("""
+    mkdir -p "\(path.path)/Contents/MacOS"; cp /usr/bin/true "\(path.path)/Contents/MacOS/STranslator"
+    plutil -create xml1 "\(path.path)/Contents/Info.plist"
+    plutil -insert CFBundleIdentifier -string local.stranslator.app "\(path.path)/Contents/Info.plist"
+    plutil -insert CFBundleExecutable -string STranslator "\(path.path)/Contents/Info.plist"
+    plutil -insert CFBundleShortVersionString -string \(version) "\(path.path)/Contents/Info.plist"
+    codesign --force -s - "\(path.path)" 2>/dev/null
+    """)
+}
+let feedDir = tmp.appendingPathComponent("feed"), installed = tmp.appendingPathComponent("inst/STranslator.app")
+try bundle(installed, "0.1.0"); try bundle(feedDir.appendingPathComponent("STranslator.app"), "0.3.0")
+let zip = feedDir.appendingPathComponent("STranslator-0.3.0.zip")
+try sh("cd '\(feedDir.path)'; ditto -c -k --keepParent STranslator.app '\(zip.lastPathComponent)'")
+func installedVersion() -> String? { NSDictionary(contentsOf: installed.appendingPathComponent("Contents/Info.plist"))?["CFBundleShortVersionString"] as? String }
+func feed(tag: String = "v0.3.0", url: String? = nil, digest: String) throws -> Data {
+    try JSONSerialization.data(withJSONObject: ["tag_name": tag, "assets": [["name": "STranslator-0.3.0.zip", "browser_download_url": url ?? zip.absoluteString, "digest": digest]]])
+}
+let digest = "sha256:" + (try Bridge.sha256(of: zip))
+var updater = Updater(feed: feedDir.appendingPathComponent("latest.json"), downloads: feedDir.absoluteString, app: installed, current: "0.1.0")
+try feed(digest: digest).write(to: updater.feed)
+try check(try updater.parse(feed(url: "https://example.com/STranslator-0.3.0.zip", digest: digest)) == nil
+    && updater.parse(feed(tag: "v0.3.0; x", digest: digest)) == nil && updater.parse(feed(digest: "sha256:0")) == nil, "release non attendibile rifiutata")
+let release = try await updater.check()!
+func refused(_ r: Release) async -> Bool { do { try await updater.install(r); return false } catch { return installedVersion() == "0.1.0" } }
+let badHash = await refused(Release(version: "0.3.0", url: release.url, sha256: String(repeating: "0", count: 64)))
+check(badHash, "aggiornamento con hash errato rifiutato")
+let badVersion = await refused(Release(version: "0.4.0", url: release.url, sha256: release.sha256))
+check(badVersion, "aggiornamento con versione diversa rifiutato")
+try sh("cd '\(feedDir.path)'; echo x > STranslator.app/Contents/MacOS/extra; ditto -c -k --keepParent STranslator.app alterato.zip")
+let altered = feedDir.appendingPathComponent("alterato.zip")
+let badSignature = await refused(Release(version: "0.3.0", url: altered, sha256: try Bridge.sha256(of: altered)))
+check(badSignature, "aggiornamento con firma non valida rifiutato")
+try await updater.install(release)
+check(installedVersion() == "0.3.0", "aggiornamento installato")
+updater.current = "0.3.0"
+let none = try await updater.check()
+check(none == nil, "nessun aggiornamento se già attuale")
 
 check(!b.isRunning, "nessun processo attivo")
 let fake = b.wrapper.appendingPathComponent("Contents/SharedSupport/wine/wineserver")
