@@ -8,7 +8,7 @@ Steam e i giochi restano programmi Windows: vengono tradotti da Wine, Rosetta 2 
 - Installa Steam in modalità silenziosa, senza clic
 - Tiene le cartelle personali del Mac fuori dall'ambiente Windows
 - Impostazioni grafiche per ogni gioco (traduzione DirectX, Metal HUD, MetalFX)
-- Collegamenti ai giochi nella cartella Applicazioni
+- Collegamenti ai giochi nella cartella Applicazioni, con nome e icona modificabili
 - Aggiornamento automatico o manuale dalle release di GitHub
 - Rimozione completa nel Cestino
 

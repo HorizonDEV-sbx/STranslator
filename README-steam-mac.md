@@ -44,7 +44,7 @@ Su M4 senza ventola parti da 1280x832 o 1440x900, dettagli medi, limite a 60 FPS
 | Elemento | Posizione |
 |---|---|
 | App | `/Applications/STranslator.app` (copia di `dist/STranslator.app`) |
-| Ambiente Windows, Steam, giochi | `~/Applications/STranslator/SteamWindows.app` |
+| Ambiente Windows, Steam, giochi | `~/Applications/STranslator/.ambiente/SteamWindows.app` (cartella nascosta: in Finder premi Cmd+Maiusc+punto) |
 | Download, log, impostazioni | `~/Applications/STranslator/` (`Downloads`, `Logs`, `settings.json`) |
 
 Nessun `sudo`, nessuna modifica alle impostazioni di sistema.
@@ -63,6 +63,8 @@ Nella riga di ogni gioco attiva **Collegamento in Applicazioni**, oppure usa **A
 
 - Un collegamento è una piccola app che esegue `STranslator --launch <AppID>`: funziona a Steam chiuso o già aperto. A Steam aperto resta attiva la grafica in uso.
 - Se esiste già un'app con lo stesso nome non viene toccata: il collegamento diventa «Nome (Steam Windows)».
+- **Nome e icona**: apri la riga del gioco, scrivi il nome e premi **Rinomina**, oppure usa **Scegli immagine…** (PNG, JPEG, HEIC, WebP, ICO, ICNS). **Usa la copertina** rimette l'icona originale. Le immagini con sfondo trasparente restano intere, le altre vengono ritagliate in un quadrato.
+- `SteamWindows` non compare più in Spotlight né tra le app: dalla 0.2.0 sta in una cartella nascosta. Chi arriva dalla 0.1.0 lo trova spostato alla prima apertura con Steam chiuso, senza reinstallare nulla. Per annullare: chiudi STranslator e riporta `SteamWindows.app` in `~/Applications/STranslator`; la 0.2.0 però la nasconderà di nuovo.
 - Disattivando l'interruttore il collegamento va nel Cestino e il gioco resta installato. «Disinstalla tutto» rimuove anche i collegamenti. Se disinstalli un gioco da Steam, togli il collegamento a mano.
 
 ## Aggiornare, salvare, rimuovere

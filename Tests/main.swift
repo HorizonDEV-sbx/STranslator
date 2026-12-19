@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 // Prova l'intero flusso con componenti finti, in una cartella temporanea: nessun download.
 func check(_ ok: @autoclosure () throws -> Bool, _ name: String) rethrows {
     guard try ok() else { print("FALLITO: \(name)"); exit(1) }
@@ -75,7 +75,7 @@ let dll = b.gstreamerDLL
 try fm.createDirectory(at: dll.deletingLastPathComponent(), withIntermediateDirectories: true)
 try Data("sconosciuto".utf8).write(to: dll)
 check(b.videoFixState == .unknown && (try? b.setVideoFix(true)) == nil && (try? String(contentsOf: dll, encoding: .utf8)) == "sconosciuto", "DLL sconosciuto non toccato")
-let real = fm.homeDirectoryForCurrentUser.appendingPathComponent("Applications/STranslator/SteamWindows.app/Contents/SharedSupport/wine/lib/wine/x86_64-windows/winegstreamer.dll")
+let real = Bridge().gstreamerDLL
 if let hash = try? VideoFix.sha256(Data(contentsOf: real)), [VideoFix.originalSHA, VideoFix.patchedSHA].contains(hash) {
     try fm.removeItem(at: dll); try fm.copyItem(at: real, to: dll)
     try b.setVideoFix(false)
@@ -111,7 +111,39 @@ let link = b.shortcuts()["10"]
 check(b.shortcuts().count == 1 && link?.lastPathComponent == "Gioco- di Prova (Steam Windows).app", "collegamento creato una volta, senza toccare un'app omonima")
 try sh("open -W \"\(link!.path)\"")
 check((try? String(contentsOf: tmp.appendingPathComponent("args"), encoding: .utf8)) == "--launch 10 --alert\n", "il collegamento chiama STranslator con l'ID giusto")
+try fm.removeItem(at: tmp.appendingPathComponent("args"))
 check((try? b.addShortcut(for: Game(id: "1; rm", name: "x"), launcher: stub)) == nil, "collegamento con ID non valido rifiutato")
+try b.renameShortcut(for: "10", to: "Il mio: gioco")
+let renamed = b.shortcuts()["10"]!
+func linkInfo(_ key: String) -> String? { NSDictionary(contentsOf: b.shortcuts()["10"]!.appendingPathComponent("Contents/Info.plist"))?[key] as? String }
+check(renamed.lastPathComponent == "Il mio- gioco.app" && linkInfo("CFBundleDisplayName") == "Il mio: gioco", "collegamento rinominato")
+try b.renameShortcut(for: "10", to: "IL MIO- GIOCO")
+check(b.shortcuts()["10"]?.lastPathComponent == "IL MIO- GIOCO.app", "cambio di sole maiuscole")
+check((try? b.renameShortcut(for: "10", to: "Gioco- di Prova")) == nil && b.shortcuts()["10"]?.lastPathComponent == "IL MIO- GIOCO.app", "nome già usato rifiutato")
+let picture = URL(fileURLWithPath: "/System/Applications/Calculator.app/Contents/Resources/AppIcon.icns")
+try b.setShortcutIcon(for: "10", image: picture, launcher: stub)
+let firstIcon = b.shortcutIcon(for: b.shortcuts()["10"]!)!
+check((NSImage(contentsOf: firstIcon)?.representations.map(\.pixelsWide).max() ?? 0) == 512, "icona personalizzata")
+try Data("non un'immagine".utf8).write(to: tmp.appendingPathComponent("falsa.png"))
+check((try? b.setShortcutIcon(for: "10", image: tmp.appendingPathComponent("falsa.png"), launcher: stub)) == nil
+      && b.shortcutIcon(for: b.shortcuts()["10"]!) == firstIcon && fm.fileExists(atPath: firstIcon.path), "immagine non valida rifiutata, icona conservata")
+let cover = b.steamDir.appendingPathComponent("appcache/librarycache/10/abc")
+try fm.createDirectory(at: cover, withIntermediateDirectories: true)
+try sh("sips -s format jpeg '\(picture.path)' --out '\(cover.path)/library_600x900.jpg' >/dev/null")
+try b.setShortcutIcon(for: "10", image: nil, launcher: stub)
+check(b.shortcutIcon(for: b.shortcuts()["10"]!) != firstIcon && !fm.fileExists(atPath: firstIcon.path)
+      && fm.fileExists(atPath: b.shortcutIcon(for: b.shortcuts()["10"]!)!.path), "copertina ripristinata")
+try sh("open -W \"\(b.shortcuts()["10"]!.path)\"")
+check((try? String(contentsOf: tmp.appendingPathComponent("args"), encoding: .utf8)) == "--launch 10 --alert\n", "il collegamento modificato si apre ancora")
+
+// Ambiente nascosto
+check(b.wrapper.path.contains("/.ambiente/"), "nuova installazione nascosta")
+let oldPlace = b.root.appendingPathComponent("SteamWindows.app")
+try fm.moveItem(at: b.wrapper, to: oldPlace)
+check(b.isReady && b.wrapper.path == oldPlace.path, "ambiente della 0.1.0 riconosciuto")
+try b.hideEnvironment()
+check(b.isReady && !fm.fileExists(atPath: oldPlace.path) && b.wrapper.path.contains("/.ambiente/"), "ambiente spostato nella cartella nascosta")
+
 check(Bridge.fileName("../a/b", fallback: "1") == "-a-b" && Bridge.fileName("...", fallback: "1") == "Gioco 1", "nomi di file sicuri")
 
 // Aggiornamenti

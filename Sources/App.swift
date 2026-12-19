@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import SwiftUI
+import UniformTypeIdentifiers
 
 @main
 enum Main {
@@ -91,6 +92,7 @@ final class Model: ObservableObject {
     }
 
     func refresh() {
+        if busy == nil { try? bridge.hideEnvironment() }
         ready = bridge.isReady
         running = ready && bridge.isRunning
         macSteamRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: "com.valvesoftware.steam").isEmpty
@@ -148,6 +150,16 @@ final class Model: ObservableObject {
     }
 
     // MARK: Collegamenti
+
+    func renameShortcut(_ game: Game, to name: String) {
+        do { try bridge.renameShortcut(for: game.id, to: name) } catch { self.error = error.localizedDescription }
+        refresh()
+    }
+
+    func setShortcutIcon(_ game: Game, image: URL?) {
+        do { try bridge.setShortcutIcon(for: game.id, image: image) } catch { self.error = error.localizedDescription }
+        objectWillChange.send()
+    }
 
     func setShortcut(_ enabled: Bool, for list: [Game]) {
         do {
@@ -373,9 +385,49 @@ struct ProfileEditor: View {
     }
 }
 
+struct ShortcutEditor: View {
+    @EnvironmentObject private var model: Model
+    let game: Game
+    let shortcut: URL
+    @State private var name = ""
+    @State private var choosing = false
+    private var current: String { shortcut.deletingPathExtension().lastPathComponent }
+
+    var body: some View {
+        HStack {
+            TextField("Nome", text: $name).onSubmit(save)
+            Button("Rinomina", action: save)
+                .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || name == current)
+        }
+        .onAppear { name = current }
+        .onChange(of: shortcut) { name = current }
+        LabeledContent("Icona") {
+            HStack {
+                if let file = model.bridge.shortcutIcon(for: shortcut), let image = NSImage(contentsOf: file) {
+                    Image(nsImage: image).resizable().frame(width: 40, height: 40).accessibilityHidden(true)
+                }
+                Button("Scegli immagine…") { choosing = true }
+                Button("Usa la copertina") { model.setShortcutIcon(game, image: nil) }
+            }
+        }
+        .fileImporter(isPresented: $choosing, allowedContentTypes: [.image, .icns, .ico]) { result in
+            switch result {
+            case .success(let file): model.setShortcutIcon(game, image: file)
+            case .failure(let error): model.error = error.localizedDescription
+            }
+        }
+    }
+
+    private func save() {
+        model.renameShortcut(game, to: name)
+        name = model.shortcuts[game.id]?.deletingPathExtension().lastPathComponent ?? name
+    }
+}
+
 struct GameRow: View {
     @EnvironmentObject private var model: Model
     let game: Game
+    @State private var expanded = false
     private var custom: Binding<Bool> {
         Binding(get: { model.settings.games[game.id] != nil },
                 set: { model.settings.games[game.id] = $0 ? model.settings.general : nil })
@@ -384,19 +436,32 @@ struct GameRow: View {
         Binding(get: { model.settings.profile(for: game.id) }, set: { model.settings.games[game.id] = $0 })
     }
     var body: some View {
-        DisclosureGroup {
+        // «Gioca» resta fuori dal comando che apre i dettagli: dentro un DisclosureGroup
+        // VoiceOver e gli altri strumenti di accessibilità lo attivavano al posto della freccia.
+        HStack {
+            Button { expanded.toggle() } label: {
+                HStack {
+                    Image(systemName: "chevron.right").rotationEffect(.degrees(expanded ? 90 : 0))
+                        .font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)
+                    Text(game.name)
+                    Spacer()
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Impostazioni di \(game.name)")
+            .accessibilityValue(expanded ? "Aperte" : "Chiuse")
+            Button("Gioca") { model.launch(game) }
+                .disabled(model.busy != nil)
+                .help("Avvia \(game.name)")
+                .accessibilityLabel("Gioca a \(game.name)")
+        }
+        if expanded {
             Toggle("Collegamento in Applicazioni", isOn: Binding(
                 get: { model.shortcuts[game.id] != nil }, set: { model.setShortcut($0, for: [game]) }))
+            if let shortcut = model.shortcuts[game.id] { ShortcutEditor(game: game, shortcut: shortcut) }
             Toggle("Usa impostazioni proprie", isOn: custom)
             if custom.wrappedValue { ProfileEditor(profile: profile) }
-        } label: {
-            HStack {
-                Text(game.name)
-                Spacer()
-                Button("Gioca") { model.launch(game) }
-                    .disabled(model.busy != nil)
-                    .help("Avvia \(game.name)")
-            }
         }
     }
 }

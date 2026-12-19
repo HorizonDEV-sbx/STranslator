@@ -103,7 +103,17 @@ final class Bridge {
     private var fm: FileManager { .default }
     var shortcutFolders = Bridge.defaultShortcutFolders
     // Nessuno spazio nel nome: riduce i rischi con gli script interni del wrapper.
-    var wrapper: URL { root.appendingPathComponent("SteamWindows.app") }
+    // Sta in una cartella che inizia con un punto: così Spotlight e l'elenco delle app non mostrano SteamWindows.
+    private var hiddenWrapper: URL { root.appendingPathComponent(".ambiente/SteamWindows.app") }
+    private var visibleWrapper: URL { root.appendingPathComponent("SteamWindows.app") } // fino alla 0.1.0
+    var wrapper: URL { fm.fileExists(atPath: visibleWrapper.path) ? visibleWrapper : hiddenWrapper }
+
+    /// Sposta l'ambiente delle versioni precedenti nella cartella nascosta. Solo a Steam chiuso.
+    func hideEnvironment() throws {
+        guard fm.fileExists(atPath: visibleWrapper.path), !fm.fileExists(atPath: hiddenWrapper.path), !isRunning else { return }
+        try fm.createDirectory(at: hiddenWrapper.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try fm.moveItem(at: visibleWrapper, to: hiddenWrapper)
+    }
     var downloads: URL { root.appendingPathComponent("Downloads") }
     var logs: URL { root.appendingPathComponent("Logs") }
     var driveC: URL { wrapper.appendingPathComponent("Contents/drive_c") }
@@ -260,7 +270,8 @@ final class Bridge {
         try await run("/usr/bin/tar", ["-xf", wine.path, "-C", shared.path], log: "assemble.log")
         try fm.moveItem(at: shared.appendingPathComponent("wswine.bundle"), to: shared.appendingPathComponent("wine"))
         // Spostato solo quando è completo: un'interruzione non lascia un ambiente a metà.
-        try fm.moveItem(at: app, to: wrapper)
+        try fm.createDirectory(at: hiddenWrapper.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try fm.moveItem(at: app, to: hiddenWrapper)
     }
 
     /// Sostituisce i collegamenti a Documenti, Scrivania ecc. con cartelle interne (Sikarugir issue 321).
@@ -292,6 +303,7 @@ final class Bridge {
             try await run("/usr/bin/open", ["-n", wrapper.path], log: "launch.log")
             return
         }
+        try hideEnvironment()
         let profile = loadSettings().profile(for: appID)
         try prepareFixes(for: appID, profile: profile)
         try apply(profile, flags: appID.map { "-applaunch \($0)" } ?? "")

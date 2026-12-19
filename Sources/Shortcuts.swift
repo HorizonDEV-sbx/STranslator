@@ -1,5 +1,6 @@
 import AppKit
 import ImageIO
+import UniformTypeIdentifiers
 
 // MARK: - Collegamenti ai giochi nella cartella Applicazioni
 //
@@ -64,10 +65,7 @@ extension Bridge {
         """.write(to: script, atomically: true, encoding: .utf8)
         try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
 
-        let icon = resources.appendingPathComponent("AppIcon.icns")
-        if !writeIcon(for: game.id, to: icon) {
-            try? fm.copyItem(at: launcher.appendingPathComponent("Contents/Resources/AppIcon.icns"), to: icon)
-        }
+        writeDefaultIcon(for: game.id, launcher: launcher, to: resources.appendingPathComponent("AppIcon.icns"))
         let info: [String: Any] = [
             "CFBundleExecutable": "avvia", "CFBundleIdentifier": "local.stranslator.game.\(game.id)",
             "CFBundleName": game.name, "CFBundleDisplayName": game.name, "CFBundleIconFile": "AppIcon",
@@ -86,6 +84,59 @@ extension Bridge {
         try FileManager.default.trashItem(at: app, resultingItemURL: nil)
     }
 
+    /// Cambia il nome del collegamento. Non sovrascrive mai un'altra app.
+    func renameShortcut(for appID: String, to name: String) throws {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let app = shortcuts()[appID], !name.isEmpty else { return }
+        let destination = app.deletingLastPathComponent().appendingPathComponent(Self.fileName(name, fallback: appID) + ".app")
+        if destination.lastPathComponent != app.lastPathComponent {
+            // Cambiare solo maiuscole e minuscole indica lo stesso file.
+            let sameFile = destination.lastPathComponent.lowercased() == app.lastPathComponent.lowercased()
+            guard sameFile || !FileManager.default.fileExists(atPath: destination.path) else {
+                throw BridgeError.message("In Applicazioni esiste già un'app di nome \(destination.deletingPathExtension().lastPathComponent).")
+            }
+            guard rename(app.path, destination.path) == 0 else {
+                throw BridgeError.message("Non riesco a rinominare il collegamento: \(String(cString: strerror(errno))).")
+            }
+        }
+        try updateShortcut(destination, ["CFBundleName": name, "CFBundleDisplayName": name])
+    }
+
+    /// Usa un'immagine scelta dall'utente, oppure la copertina del gioco se `image` è nil.
+    func setShortcutIcon(for appID: String, image: URL?, launcher: URL = Bundle.main.bundleURL) throws {
+        guard let app = shortcuts()[appID] else { return }
+        // Nome nuovo a ogni cambio: macOS conserva in memoria le icone in base al nome del file.
+        let name = "Icona-\(UUID().uuidString.prefix(8))", old = shortcutIcon(for: app)
+        let file = app.appendingPathComponent("Contents/Resources/\(name).icns")
+        if let image {
+            guard Self.writeIcon(from: image, to: file) else {
+                try? FileManager.default.removeItem(at: file)
+                throw BridgeError.message("Non riesco a leggere questa immagine. Usa un file PNG, JPEG, HEIC, WebP, ICO o ICNS.")
+            }
+        } else { writeDefaultIcon(for: appID, launcher: launcher, to: file) }
+        try updateShortcut(app, ["CFBundleIconFile": name])
+        if let old { try? FileManager.default.removeItem(at: old) }
+    }
+
+    func shortcutIcon(for app: URL) -> URL? {
+        guard let info = NSDictionary(contentsOf: app.appendingPathComponent("Contents/Info.plist")),
+              let name = info["CFBundleIconFile"] as? String else { return nil }
+        return app.appendingPathComponent("Contents/Resources/\(name).icns")
+    }
+
+    private func updateShortcut(_ app: URL, _ values: [String: Any]) throws {
+        let file = app.appendingPathComponent("Contents/Info.plist")
+        guard var info = try PropertyListSerialization.propertyList(from: Data(contentsOf: file), format: nil) as? [String: Any] else {
+            throw BridgeError.message("Il collegamento è danneggiato: rimuovilo e crealo di nuovo.")
+        }
+        info.merge(values) { _, new in new }
+        try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0).write(to: file, options: .atomic)
+        // Fa rileggere nome e icona a Finder, Dock e Spotlight.
+        try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: app.path)
+        LSRegisterURL(app as CFURL, true)
+        NSWorkspace.shared.noteFileSystemChanged(app.path)
+    }
+
     static func isValidAppID(_ id: String) -> Bool { !id.isEmpty && id.allSatisfy { $0.isASCII && $0.isNumber } }
 
     static func fileName(_ name: String, fallback: String) -> String {
@@ -94,30 +145,57 @@ extension Bridge {
         return clean.isEmpty ? "Gioco \(fallback)" : String(clean.prefix(60))
     }
 
-    /// Ricava l'icona dalla copertina che Steam ha già salvato sul disco.
-    private func writeIcon(for appID: String, to file: URL) -> Bool {
+    /// Copertina che Steam ha già salvato sul disco, altrimenti l'icona di STranslator.
+    private func writeDefaultIcon(for appID: String, launcher: URL, to file: URL) {
         let cache = steamDir.appendingPathComponent("appcache/librarycache/\(appID)")
         let files = (FileManager.default.enumerator(at: cache, includingPropertiesForKeys: nil)?.allObjects as? [URL]) ?? []
         let names = ["library_600x900.jpg", "library_capsule.jpg", "library_header.jpg", "header.jpg"]
-        guard let cover = names.lazy.compactMap({ name in files.first { $0.lastPathComponent == name } }).first,
-              let source = CGImageSourceCreateWithURL(cover as CFURL, nil),
-              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return false }
-        let side = min(image.width, image.height)
-        let sizes = [1024, 512, 256, 128, 32, 16]
-        guard let square = image.cropping(to: CGRect(x: (image.width - side) / 2, y: (image.height - side) / 2, width: side, height: side)),
-              let output = CGImageDestinationCreateWithURL(file as CFURL, "com.apple.icns" as CFString, sizes.count, nil) else { return false }
+        if let cover = names.lazy.compactMap({ name in files.first { $0.lastPathComponent == name } }).first,
+           Self.writeIcon(from: cover, to: file) { return }
+        try? FileManager.default.removeItem(at: file)
+        try? FileManager.default.copyItem(at: launcher.appendingPathComponent("Contents/Resources/AppIcon.icns"), to: file)
+    }
+
+    /// Immagini con trasparenza: usate intere. Le altre: ritagliate al centro in un quadrato con angoli arrotondati.
+    static func writeIcon(from picture: URL, to file: URL) -> Bool {
+        guard let source = CGImageSourceCreateWithURL(picture as CFURL, nil) else { return false }
+        // ICO e ICNS contengono più dimensioni: serve la più grande.
+        let images = (0..<min(CGImageSourceGetCount(source), 32)).compactMap { index -> CGImage? in
+            CGImageSourceCreateThumbnailAtIndex(source, index, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: 2048] as CFDictionary)
+        }
+        let sizes = [512, 256, 128, 32, 16]
+        guard let image = images.max(by: { $0.width < $1.width }),
+              let output = CGImageDestinationCreateWithURL(file as CFURL, UTType.icns.identifier as CFString, sizes.count, nil) else { return false }
+        let whole = hasTransparentCorner(image)
         for size in sizes {
             guard let context = CGContext(data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: 0,
                                           space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                           bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
-            let s = CGFloat(size) / 1024, tile = CGRect(x: 100 * s, y: 100 * s, width: 824 * s, height: 824 * s)
+            let s = CGFloat(size) / 1024
+            let area = whole ? CGRect(x: 0, y: 0, width: size, height: size) : CGRect(x: 100 * s, y: 100 * s, width: 824 * s, height: 824 * s)
+            let w = CGFloat(image.width), h = CGFloat(image.height)
+            let scale = whole ? min(area.width / w, area.height / h) : max(area.width / w, area.height / h)
             context.interpolationQuality = .high
-            context.addPath(CGPath(roundedRect: tile, cornerWidth: 185 * s, cornerHeight: 185 * s, transform: nil))
-            context.clip()
-            context.draw(square, in: tile)
+            if !whole {
+                context.addPath(CGPath(roundedRect: area, cornerWidth: 185 * s, cornerHeight: 185 * s, transform: nil))
+                context.clip()
+            }
+            context.draw(image, in: CGRect(x: area.midX - w * scale / 2, y: area.midY - h * scale / 2, width: w * scale, height: h * scale))
             guard let icon = context.makeImage() else { return false }
             CGImageDestinationAddImage(output, icon, nil)
         }
         return CGImageDestinationFinalize(output)
+    }
+
+    private static func hasTransparentCorner(_ image: CGImage) -> Bool {
+        var pixel: [UInt8] = [0, 0, 0, 0]
+        guard let corner = image.cropping(to: CGRect(x: 0, y: 0, width: 1, height: 1)),
+              let context = CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+        context.draw(corner, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        context.flush()
+        return pixel[3] < 250
     }
 }
