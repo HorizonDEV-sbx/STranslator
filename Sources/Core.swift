@@ -17,17 +17,17 @@ extension Component {
     // Coppia segnalata funzionante con Steam su macOS 27.2.1 (Sikarugir issue 303).
     // Il motore 11.0_1 mostra il login di Steam tutto nero: non aggiornare senza provare.
     static let template = Component(
-        name: "Template Sikarugir 1.0.30",
+        name: "Sikarugir Template 1.0.30",
         url: URL(string: "https://github.com/Sikarugir-App/Template/releases/download/v1.0/Template-1.0.30.tar.xz")!,
         sha256: "addfb59e7eebf19a8a5cd119f968c73c6ab81ef0b3f6b47d4ebc74383e920eca",
         bytes: 93_918_968)
     static let wine = Component(
-        name: "Motore Wine Sikarugir 10.0_8",
+        name: "Sikarugir Wine 10.0_8",
         url: URL(string: "https://github.com/Sikarugir-App/Engines/releases/download/v1.0/WS12WineSikarugir10.0_8.tar.xz")!,
         sha256: "2a6bcf2a3bf13cddf825599b6bc1e3659cbf71e1282c6d77141a92f6ac8d4c68",
         bytes: 166_321_980)
     static let steam = Component(
-        name: "Installer di Steam per Windows",
+        name: "Steam Setup",
         url: URL(string: "https://cdn.akamai.steamstatic.com/client/installer/SteamSetup.exe")!,
         sha256: nil,
         bytes: 2_380_800)
@@ -40,9 +40,9 @@ enum Renderer: String, Codable, CaseIterable, Identifiable {
     var id: String { rawValue }
     var label: String {
         switch self {
-        case .d3dmetal: return "D3DMetal (DirectX 11 e 12)"
-        case .dxmt: return "DXMT (DirectX 10 e 11)"
-        case .dxvk: return "DXVK (DirectX 10 e 11 via Vulkan)"
+        case .d3dmetal: return "D3DMetal (DirectX 11, 12)"
+        case .dxmt: return "DXMT (DirectX 10, 11)"
+        case .dxvk: return "DXVK (DirectX 10, 11, Vulkan)"
         }
     }
 }
@@ -195,7 +195,7 @@ final class Bridge {
     private func updatePlist(_ values: [String: Any]) throws {
         let data = try Data(contentsOf: infoPlist)
         guard var plist = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else {
-            throw BridgeError.message("La configurazione dell'ambiente non è leggibile.")
+            throw BridgeError.message(L("La configurazione dell'ambiente non è leggibile."))
         }
         plist.merge(values) { _, new in new }
         try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
@@ -208,7 +208,7 @@ final class Bridge {
 
     func install(report: @escaping Report) async throws {
         guard !isOtherWineRunning else {
-            throw BridgeError.message("È in esecuzione un altro programma basato su Wine. Chiudilo e riprova.")
+            throw BridgeError.message(L("È in esecuzione un altro programma basato su Wine. Chiudilo e riprova."))
         }
         try fm.createDirectory(at: downloads, withIntermediateDirectories: true)
         try fm.createDirectory(at: logs, withIntermediateDirectories: true)
@@ -216,17 +216,17 @@ final class Bridge {
         if !isAssembled {
             let templateFile = try await fetch(template, report: report)
             let wineFile = try await fetch(wine, report: report)
-            report("Preparo l'ambiente Windows…", nil)
+            report(L("Preparo l'ambiente Windows…"), nil)
             try await assemble(template: templateFile, wine: wineFile)
         }
         try apply(loadSettings().general)
 
         if !fm.fileExists(atPath: prefixMarker.path) {
-            report("Creo il disco C: virtuale. Può richiedere qualche minuto…", nil)
+            report(L("Creo il disco C: virtuale. Può richiedere qualche minuto…"), nil)
             try await runLauncher(["WSS-wineprefixcreate"], log: "prefix.log")
             for folder in ["Program Files", "Program Files (x86)"]
             where !fm.fileExists(atPath: driveC.appendingPathComponent(folder).path) {
-                throw BridgeError.message("Creazione del disco C: non riuscita: manca \(folder). Controlla i log.")
+                throw BridgeError.message(L("Creazione del disco C: non riuscita: manca %@. Controlla i log.", folder))
             }
             try isolateUserFolders()
             try Data().write(to: prefixMarker)
@@ -236,9 +236,9 @@ final class Bridge {
             let setup = try await fetch(steam, report: report)
             guard try FileHandle(forReadingFrom: setup).read(upToCount: 2) == Data("MZ".utf8) else {
                 try? fm.removeItem(at: setup)
-                throw BridgeError.message("L'installer di Steam scaricato non è valido. Riprova.")
+                throw BridgeError.message(L("L'installer di Steam scaricato non è valido. Riprova."))
             }
-            report("Installo Steam per Windows…", nil)
+            report(L("Installo Steam per Windows…"), nil)
             // WSS-installer non inoltra gli argomenti: /S (installazione silenziosa) passa dalla configurazione.
             let local = driveC.appendingPathComponent("SteamSetup.exe")
             try? fm.removeItem(at: local)
@@ -248,10 +248,10 @@ final class Bridge {
             try await runLauncher([], log: "steam-setup.log")
             try apply(loadSettings().general)
             guard isSteamInstalled else {
-                throw BridgeError.message("Steam non risulta installato. Riprova e, se l'errore si ripete, controlla i log.")
+                throw BridgeError.message(L("Steam non risulta installato. Riprova e, se l'errore si ripete, controlla i log."))
             }
         }
-        report("Pronto", 1)
+        report(L("Pronto"), 1)
     }
 
     private func assemble(template: URL, wine: URL) async throws {
@@ -263,7 +263,7 @@ final class Bridge {
         try await run("/usr/bin/tar", ["-xf", template.path, "-C", staging.path], log: "assemble.log")
         guard let app = try fm.contentsOfDirectory(at: staging, includingPropertiesForKeys: nil)
             .first(where: { $0.pathExtension == "app" }) else {
-            throw BridgeError.message("Il template scaricato non contiene l'ambiente atteso.")
+            throw BridgeError.message(L("Il template scaricato non contiene l'ambiente atteso."))
         }
         let shared = app.appendingPathComponent("Contents/SharedSupport")
         try fm.createDirectory(at: shared, withIntermediateDirectories: true)
@@ -293,11 +293,11 @@ final class Bridge {
     // MARK: Avvio
 
     func launch(appID: String? = nil) async throws {
-        guard isReady else { throw BridgeError.message("Completa prima l'installazione.") }
-        if let appID, !Self.isValidAppID(appID) { throw BridgeError.message("ID gioco non valido: \(appID)") }
+        guard isReady else { throw BridgeError.message(L("Completa prima l'installazione.")) }
+        if let appID, !Self.isValidAppID(appID) { throw BridgeError.message(L("ID gioco non valido: %@", appID)) }
         if isRunning {
             // Un secondo avvio passa la richiesta allo Steam già aperto. La grafica resta quella in uso.
-            guard let appID else { throw BridgeError.message("Steam per Windows è già aperto.") }
+            guard let appID else { throw BridgeError.message(L("Steam per Windows è già aperto.")) }
             if VideoFix.games.contains(appID) { try setVideoFix(true) }
             try updatePlist(["Program Flags": "-applaunch \(appID)"])
             try await run("/usr/bin/open", ["-n", wrapper.path], log: "launch.log")
@@ -337,7 +337,7 @@ final class Bridge {
 
     /// Sposta tutto nel Cestino: recuperabile finché non viene svuotato.
     func uninstall() throws {
-        guard !isRunning else { throw BridgeError.message("Chiudi prima Steam per Windows.") }
+        guard !isRunning else { throw BridgeError.message(L("Chiudi prima Steam per Windows.")) }
         try fm.trashItem(at: root, resultingItemURL: nil)
         for app in shortcuts().values { try fm.trashItem(at: app, resultingItemURL: nil) }
     }
@@ -348,7 +348,7 @@ final class Bridge {
         let macOS = wrapper.appendingPathComponent("Contents/MacOS")
         guard let launcher = ["Sikarugir", "launcher"].map({ macOS.appendingPathComponent($0) })
             .first(where: { fm.isExecutableFile(atPath: $0.path) }) else {
-            throw BridgeError.message("Componente di avvio mancante nell'ambiente.")
+            throw BridgeError.message(L("Componente di avvio mancante nell'ambiente."))
         }
         do {
             try await run(launcher.path, arguments, log: log)
@@ -389,7 +389,7 @@ final class Bridge {
         }
         try Task.checkCancellation()
         guard status == 0 else {
-            throw BridgeError.message("\((executable as NSString).lastPathComponent) è terminato con errore \(status). Dettagli in \(log).")
+            throw BridgeError.message(L("%@ è terminato con errore %@. Dettagli in %@.", (executable as NSString).lastPathComponent, String(status), log))
         }
     }
 
@@ -399,14 +399,14 @@ final class Bridge {
             if try Self.verify(destination, component) { return destination }
             try fm.removeItem(at: destination)
         }
-        report("Scarico: \(component.name)", 0)
+        report(L("Scarico: %@", component.name), 0)
         let downloader = Downloader(destination: destination) { received in
-            report("Scarico: \(component.name)", min(1, Double(received) / Double(max(1, component.bytes))))
+            report(L("Scarico: %@", component.name), min(1, Double(received) / Double(max(1, component.bytes))))
         }
         try await downloader.start(component.url)
         guard try Self.verify(destination, component) else {
             try? fm.removeItem(at: destination)
-            throw BridgeError.message("Verifica di sicurezza fallita per \(component.name): il file è stato eliminato.")
+            throw BridgeError.message(L("Verifica di sicurezza fallita per %@: il file è stato eliminato.", component.name))
         }
         return destination
     }
@@ -458,7 +458,7 @@ final class Downloader: NSObject, URLSessionDownloadDelegate, @unchecked Sendabl
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
         do {
             if let http = downloadTask.response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
-                throw BridgeError.message("Il server ha risposto con errore \(http.statusCode).")
+                throw BridgeError.message(L("Il server ha risposto con errore %@.", String(http.statusCode)))
             }
             try? FileManager.default.removeItem(at: destination)
             try FileManager.default.moveItem(at: location, to: destination)

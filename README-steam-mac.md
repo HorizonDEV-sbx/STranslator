@@ -57,13 +57,20 @@ Nessun `sudo`, nessuna modifica alle impostazioni di sistema.
 
 Il motore non è autenticato da Apple: usarlo significa fidarsi del progetto Sikarugir. Non scaricare nulla da `sikarugir.com`, che il progetto indica come sito estraneo.
 
+## Interfaccia e lingue
+
+- **Libreria**: le copertine aprono la pagina del gioco, non lo avviano. Il gioco parte solo con **Gioca**. Copertine, sfondi e loghi sono quelli già salvati da Steam: STranslator non scarica immagini.
+- **Impostazioni** (Cmd+virgola): lingua, grafica predefinita, correzioni, aggiornamenti, log, chiusura forzata e disinstallazione.
+- **Lingua**: segue quella del Mac, oppure si sceglie in Impostazioni e cambia subito; i menu di macOS cambiano alla riapertura. Se la lingua del Mac non c'è, si usa l'inglese.
+- **Aggiungere o correggere una lingua**: i testi sono in `Resources/<lingua>.lproj/Localizable.strings`; una lingua nuova va aggiunta anche in `Sources/Localization.swift` e `scripts/build.sh`. `scripts/check-strings.py` segnala testi mancanti. Le traduzioni non sono state riviste da madrelingua.
+
 ## Collegamenti ai giochi
 
-Nella riga di ogni gioco attiva **Collegamento in Applicazioni**, oppure usa **Aggiungi tutti i giochi ad Applicazioni**. Compaiono anche in Spotlight, con la copertina che Steam ha già salvato.
+Nella pagina di ogni gioco attiva **Mostra in Applicazioni**, oppure usa il pulsante **+** in alto nella Libreria per aggiungerli tutti. Compaiono anche in Spotlight, con la copertina che Steam ha già salvato.
 
 - Un collegamento è una piccola app che esegue `STranslator --launch <AppID>`: funziona a Steam chiuso o già aperto. A Steam aperto resta attiva la grafica in uso.
 - Se esiste già un'app con lo stesso nome non viene toccata: il collegamento diventa «Nome (Steam Windows)».
-- **Nome e icona**: apri la riga del gioco, scrivi il nome e premi **Rinomina**, oppure usa **Scegli immagine…** (PNG, JPEG, HEIC, WebP, ICO, ICNS). **Usa la copertina** rimette l'icona originale. Le immagini con sfondo trasparente restano intere, le altre vengono ritagliate in un quadrato.
+- **Nome e icona**: apri la pagina del gioco, scrivi il nome e premi **Rinomina**, oppure usa **Scegli immagine…** (PNG, JPEG, HEIC, WebP, ICO, ICNS). **Usa la copertina** rimette l'icona originale. Le immagini con sfondo trasparente restano intere, le altre vengono ritagliate in un quadrato.
 - `SteamWindows` non compare più in Spotlight né tra le app: dalla 0.2.0 sta in una cartella nascosta. Chi arriva dalla 0.1.0 lo trova spostato alla prima apertura con Steam chiuso, senza reinstallare nulla. Per annullare: chiudi STranslator e riporta `SteamWindows.app` in `~/Applications/STranslator`; la 0.2.0 però la nasconderà di nuovo.
 - Disattivando l'interruttore il collegamento va nel Cestino e il gioco resta installato. «Disinstalla tutto» rimuove anche i collegamenti. Se disinstalli un gioco da Steam, togli il collegamento a mano.
 
@@ -77,7 +84,7 @@ Nella riga di ogni gioco attiva **Collegamento in Applicazioni**, oppure usa **A
 - **Steam e giochi**: si aggiornano da soli dentro Steam.
 - **Motore**: versioni e checksum sono in `Sources/Core.swift`. Non passare a 11.0_1 senza provare: è segnalato il login tutto nero. La modifica vale per le nuove installazioni.
 - **Backup** (a Steam chiuso): `ditto ~/Applications/STranslator ~/Desktop/STranslator-backup`
-- **Rimozione**: menu Altro > Disinstalla tutto, oppure `scripts/uninstall.sh`. Finisce nel Cestino, recuperabile finché non lo svuoti. L'app in Applicazioni va spostata nel Cestino a mano.
+- **Rimozione**: Impostazioni > Steam > Disinstalla tutto, oppure `scripts/uninstall.sh`. Finisce nel Cestino, recuperabile finché non lo svuoti. L'app in Applicazioni va spostata nel Cestino a mano.
 - **Ricompilare l'app**: `scripts/build.sh`; con `scripts/build.sh --install` aggiorna anche la copia in Applicazioni
 
 ## Problemi noti

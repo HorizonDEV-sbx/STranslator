@@ -3,13 +3,14 @@
 # Richiede Xcode o i Command Line Tools.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-version="${STRANSLATOR_VERSION:-0.2.0}"
+version="${STRANSLATOR_VERSION:-0.3.0}"
 work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
 app="$work/STranslator.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$work/icon.iconset" dist
 
 swiftc -O -swift-version 5 -parse-as-library -target arm64-apple-macosx14.6 \
   Sources/*.swift -o "$app/Contents/MacOS/STranslator"
+ditto Resources "$app/Contents/Resources"
 swift scripts/icon.swift "$work/icon.iconset"
 iconutil -c icns "$work/icon.iconset" -o "$app/Contents/Resources/AppIcon.icns"
 cat > "$app/Contents/Info.plist" <<PLIST
@@ -23,7 +24,11 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$version</string>
   <key>CFBundleVersion</key><string>1</string>
-  <key>CFBundleDevelopmentRegion</key><string>it</string>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <key>CFBundleLocalizations</key><array>
+    <string>en</string><string>it</string><string>es</string><string>fr</string><string>de</string>
+    <string>pt-BR</string><string>ru</string><string>ja</string><string>zh-Hans</string>
+  </array>
   <key>LSMinimumSystemVersion</key><string>14.6</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
   <key>NSHighResolutionCapable</key><true/>

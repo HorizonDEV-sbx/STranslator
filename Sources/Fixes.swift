@@ -29,7 +29,7 @@ enum VideoFix {
         for offset in offsets {
             guard offset + 4 < bytes.count, bytes[offset - 2] == 0x41, bytes[offset - 1] == 0xb8,
                   bytes[offset] == (value == 0 ? 1 : 0), bytes[offset + 1 ... offset + 3] == [0, 0, 0] else {
-                throw BridgeError.message("winegstreamer.dll non ha il contenuto atteso: correzione non applicata.")
+                throw BridgeError.message(L("winegstreamer.dll non ha il contenuto atteso: correzione non applicata."))
             }
             bytes[offset] = value
         }
@@ -68,14 +68,14 @@ extension Bridge {
         let state = videoFixState
         if state == target { return }
         guard state != .unknown else {
-            throw BridgeError.message("La versione di winegstreamer.dll non è quella prevista: la correzione video vale solo per il motore Sikarugir 10.0_8.")
+            throw BridgeError.message(L("La versione di winegstreamer.dll non è quella prevista: la correzione video vale solo per il motore Sikarugir 10.0_8."))
         }
         guard !isRunning else {
-            throw BridgeError.message("Chiudi Steam per Windows prima di cambiare la correzione video.")
+            throw BridgeError.message(L("Chiudi Steam per Windows prima di cambiare la correzione video."))
         }
         let changed = try VideoFix.setting(Data(contentsOf: gstreamerDLL), to: enabled ? 0 : 1)
         guard VideoFix.sha256(changed) == (enabled ? VideoFix.patchedSHA : VideoFix.originalSHA) else {
-            throw BridgeError.message("Verifica della correzione video fallita: nessun file modificato.")
+            throw BridgeError.message(L("Verifica della correzione video fallita: nessun file modificato."))
         }
         try changed.write(to: gstreamerDLL, options: .atomic)
     }

@@ -136,6 +136,15 @@ check(b.shortcutIcon(for: b.shortcuts()["10"]!) != firstIcon && !fm.fileExists(a
 try sh("open -W \"\(b.shortcuts()["10"]!.path)\"")
 check((try? String(contentsOf: tmp.appendingPathComponent("args"), encoding: .utf8)) == "--launch 10 --alert\n", "il collegamento modificato si apre ancora")
 
+let shell = try String(contentsOf: b.shortcuts()["10"]!.appendingPathComponent("Contents/MacOS/avvia"), encoding: .utf8)
+try shell.write(to: tmp.appendingPathComponent("avvia"), atomically: true, encoding: .utf8)
+try sh("bash -n '\(tmp.path)/avvia'")
+
+// Lingue
+check(Localization.match(["it-IT"]) == "it" && Localization.match(["pt-PT"]) == "pt-BR" && Localization.match(["zh-Hans-CN", "en"]) == "zh-Hans"
+      && Localization.match(["nl-NL", "de-AT"]) == "de" && Localization.match(["nl-NL"]) == "en" && Localization.match(["zh-Hant-TW"]) == "en", "scelta della lingua")
+check(L("Gioca a %@", "100% %@") == "Gioca a 100% %@", "valori inseriti nei testi")
+
 // Ambiente nascosto
 check(b.wrapper.path.contains("/.ambiente/"), "nuova installazione nascosta")
 let oldPlace = b.root.appendingPathComponent("SteamWindows.app")

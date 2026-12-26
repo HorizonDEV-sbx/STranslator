@@ -26,9 +26,9 @@ struct Updater {
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         let (data, response) = try await URLSession.shared.data(for: request)
         if let http = response as? HTTPURLResponse, http.statusCode != 200 {
-            throw BridgeError.message("GitHub ha risposto con errore \(http.statusCode). Riprova più tardi.")
+            throw BridgeError.message(L("GitHub ha risposto con errore %@. Riprova più tardi.", String(http.statusCode)))
         }
-        guard let release = try parse(data) else { throw BridgeError.message("La risposta di GitHub non è quella attesa.") }
+        guard let release = try parse(data) else { throw BridgeError.message(L("La risposta di GitHub non è quella attesa.")) }
         return Self.isNewer(release.version, than: current) ? release : nil
     }
 
@@ -50,7 +50,7 @@ struct Updater {
         let fm = FileManager.default
         guard app.pathExtension == "app", !app.path.contains("/AppTranslocation/"),
               fm.isWritableFile(atPath: app.deletingLastPathComponent().path) else {
-            throw BridgeError.message("Sposta STranslator nella cartella Applicazioni e riaprilo per poterlo aggiornare.")
+            throw BridgeError.message(L("Sposta STranslator nella cartella Applicazioni e riaprilo per poterlo aggiornare."))
         }
         // Sullo stesso disco dell'app, così la sostituzione è un'unica operazione.
         let work = try fm.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: app, create: true)
@@ -58,7 +58,7 @@ struct Updater {
         let zip = work.appendingPathComponent("aggiornamento.zip"), folder = work.appendingPathComponent("nuova")
         try await Downloader(destination: zip) { _ in }.start(release.url)
         guard try Bridge.sha256(of: zip) == release.sha256 else {
-            throw BridgeError.message("Verifica di sicurezza fallita: l'aggiornamento scaricato non corrisponde a quello pubblicato.")
+            throw BridgeError.message(L("Verifica di sicurezza fallita: l'aggiornamento scaricato non corrisponde a quello pubblicato."))
         }
         let status: Int32 = try await withCheckedThrowingContinuation { continuation in
             let ditto = Process()
@@ -69,7 +69,7 @@ struct Updater {
         }
         let new = folder.appendingPathComponent("STranslator.app")
         guard status == 0, isValid(new, version: release.version) else {
-            throw BridgeError.message("L'aggiornamento scaricato non è valido: STranslator non è stato modificato.")
+            throw BridgeError.message(L("L'aggiornamento scaricato non è valido: STranslator non è stato modificato."))
         }
         try Task.checkCancellation()
         _ = try fm.replaceItemAt(app, withItemAt: new)

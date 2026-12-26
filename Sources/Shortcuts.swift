@@ -29,19 +29,19 @@ extension Bridge {
 
     func addShortcut(for game: Game, launcher: URL = Bundle.main.bundleURL) throws {
         let fm = FileManager.default
-        guard Self.isValidAppID(game.id) else { throw BridgeError.message("ID gioco non valido: \(game.id)") }
+        guard Self.isValidAppID(game.id) else { throw BridgeError.message(L("ID gioco non valido: %@", game.id)) }
         guard !launcher.path.contains("/AppTranslocation/") else {
-            throw BridgeError.message("Sposta STranslator nella cartella Applicazioni e riaprilo per creare i collegamenti.")
+            throw BridgeError.message(L("Sposta STranslator nella cartella Applicazioni e riaprilo per creare i collegamenti."))
         }
         guard shortcuts()[game.id] == nil else { return }
         guard let folder = shortcutFolders.first(where: { fm.isWritableFile(atPath: $0.path) }) else {
-            throw BridgeError.message("Non posso scrivere nella cartella Applicazioni.")
+            throw BridgeError.message(L("Non posso scrivere nella cartella Applicazioni."))
         }
         // Mai sopra un'altra app con lo stesso nome, per esempio la versione Mac del gioco.
         let name = Self.fileName(game.name, fallback: game.id)
         guard let destination = [name, "\(name) (Steam Windows)", "\(name) (\(game.id))"]
             .map({ folder.appendingPathComponent($0 + ".app") }).first(where: { !fm.fileExists(atPath: $0.path) }) else {
-            throw BridgeError.message("In Applicazioni esiste già un'app di nome \(name).")
+            throw BridgeError.message(L("In Applicazioni esiste già un'app di nome %@.", name))
         }
 
         let work = try fm.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: folder, create: true)
@@ -52,15 +52,15 @@ extension Bridge {
         try fm.createDirectory(at: macOS, withIntermediateDirectories: true)
         try Data(game.id.utf8).write(to: app.appendingPathComponent(Self.marker))
 
-        let quoted = "'" + launcher.path.replacingOccurrences(of: "'", with: "'\\''") + "'"
+        func quote(_ text: String) -> String { "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'" }
         let script = macOS.appendingPathComponent("avvia")
         try """
         #!/bin/bash
         # Creato da STranslator: avvia il gioco Steam \(game.id).
-        for app in \(quoted) /Applications/STranslator.app; do
+        for app in \(quote(launcher.path)) /Applications/STranslator.app; do
           [ -x "$app/Contents/MacOS/STranslator" ] && exec "$app/Contents/MacOS/STranslator" --launch \(game.id) --alert
         done
-        exec /usr/bin/osascript -e 'display alert "STranslator non trovato" message "Rimetti STranslator nella cartella Applicazioni per avviare questo gioco."'
+        exec /usr/bin/osascript -e 'on run a' -e 'display alert (item 1 of a) message (item 2 of a)' -e 'end run' \(quote(L("STranslator non trovato"))) \(quote(L("Rimetti STranslator nella cartella Applicazioni per avviare questo gioco.")))
 
         """.write(to: script, atomically: true, encoding: .utf8)
         try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
@@ -93,10 +93,10 @@ extension Bridge {
             // Cambiare solo maiuscole e minuscole indica lo stesso file.
             let sameFile = destination.lastPathComponent.lowercased() == app.lastPathComponent.lowercased()
             guard sameFile || !FileManager.default.fileExists(atPath: destination.path) else {
-                throw BridgeError.message("In Applicazioni esiste già un'app di nome \(destination.deletingPathExtension().lastPathComponent).")
+                throw BridgeError.message(L("In Applicazioni esiste già un'app di nome %@.", destination.deletingPathExtension().lastPathComponent))
             }
             guard rename(app.path, destination.path) == 0 else {
-                throw BridgeError.message("Non riesco a rinominare il collegamento: \(String(cString: strerror(errno))).")
+                throw BridgeError.message(L("Non riesco a rinominare il collegamento: %@.", String(cString: strerror(errno))))
             }
         }
         try updateShortcut(destination, ["CFBundleName": name, "CFBundleDisplayName": name])
@@ -111,7 +111,7 @@ extension Bridge {
         if let image {
             guard Self.writeIcon(from: image, to: file) else {
                 try? FileManager.default.removeItem(at: file)
-                throw BridgeError.message("Non riesco a leggere questa immagine. Usa un file PNG, JPEG, HEIC, WebP, ICO o ICNS.")
+                throw BridgeError.message(L("Non riesco a leggere questa immagine. Usa un file PNG, JPEG, HEIC, WebP, ICO o ICNS."))
             }
         } else { writeDefaultIcon(for: appID, launcher: launcher, to: file) }
         try updateShortcut(app, ["CFBundleIconFile": name])
@@ -127,7 +127,7 @@ extension Bridge {
     private func updateShortcut(_ app: URL, _ values: [String: Any]) throws {
         let file = app.appendingPathComponent("Contents/Info.plist")
         guard var info = try PropertyListSerialization.propertyList(from: Data(contentsOf: file), format: nil) as? [String: Any] else {
-            throw BridgeError.message("Il collegamento è danneggiato: rimuovilo e crealo di nuovo.")
+            throw BridgeError.message(L("Il collegamento è danneggiato: rimuovilo e crealo di nuovo."))
         }
         info.merge(values) { _, new in new }
         try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0).write(to: file, options: .atomic)
@@ -142,16 +142,21 @@ extension Bridge {
     static func fileName(_ name: String, fallback: String) -> String {
         let parts = name.components(separatedBy: CharacterSet(charactersIn: "/:\\").union(.controlCharacters))
         let clean = parts.joined(separator: "-").trimmingCharacters(in: CharacterSet(charactersIn: ". ").union(.whitespaces))
-        return clean.isEmpty ? "Gioco \(fallback)" : String(clean.prefix(60))
+        return clean.isEmpty ? L("Gioco %@", fallback) : String(clean.prefix(60))
+    }
+
+    static let coverNames = ["library_600x900.jpg", "library_capsule.jpg"]
+
+    /// Prima immagine disponibile tra quelle che Steam conserva per il gioco, a volte in sottocartelle.
+    func artwork(for appID: String, _ names: [String]) -> URL? {
+        let cache = steamDir.appendingPathComponent("appcache/librarycache/\(appID)")
+        let files = (FileManager.default.enumerator(at: cache, includingPropertiesForKeys: nil)?.allObjects as? [URL]) ?? []
+        return names.lazy.compactMap { name in files.first { $0.lastPathComponent == name } }.first
     }
 
     /// Copertina che Steam ha già salvato sul disco, altrimenti l'icona di STranslator.
     private func writeDefaultIcon(for appID: String, launcher: URL, to file: URL) {
-        let cache = steamDir.appendingPathComponent("appcache/librarycache/\(appID)")
-        let files = (FileManager.default.enumerator(at: cache, includingPropertiesForKeys: nil)?.allObjects as? [URL]) ?? []
-        let names = ["library_600x900.jpg", "library_capsule.jpg", "library_header.jpg", "header.jpg"]
-        if let cover = names.lazy.compactMap({ name in files.first { $0.lastPathComponent == name } }).first,
-           Self.writeIcon(from: cover, to: file) { return }
+        if let cover = artwork(for: appID, Self.coverNames + ["library_header.jpg", "header.jpg"]), Self.writeIcon(from: cover, to: file) { return }
         try? FileManager.default.removeItem(at: file)
         try? FileManager.default.copyItem(at: launcher.appendingPathComponent("Contents/Resources/AppIcon.icns"), to: file)
     }

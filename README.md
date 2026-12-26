@@ -10,6 +10,7 @@ Steam e i giochi restano programmi Windows: vengono tradotti da Wine, Rosetta 2 
 - Impostazioni grafiche per ogni gioco (traduzione DirectX, Metal HUD, MetalFX)
 - Collegamenti ai giochi nella cartella Applicazioni, con nome e icona modificabili
 - Aggiornamento automatico o manuale dalle release di GitHub
+- Interfaccia in 9 lingue: italiano, inglese, spagnolo, francese, tedesco, portoghese (Brasile), russo, giapponese, cinese semplificato
 - Rimozione completa nel Cestino
 
 ## Requisiti
