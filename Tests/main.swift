@@ -98,6 +98,25 @@ try b.ensureNGXPath()
 let reg = try String(contentsOf: b.systemRegistry, encoding: .utf8)
 check(reg.components(separatedBy: "nvlddmkm\\\\NGXCore]").count == 2 && reg.contains("\"NGXPath\"=\"C:\\\\Windows\\\\System32\""), "NGXPath aggiunto una volta")
 
+// Componenti Microsoft
+try "WINE REGISTRY Version 2\n\n[Software\\\\Wine\\\\DllOverrides] 1\n\"msvcp140\"=\"native,builtin\"\n".write(to: b.userRegistry, atomically: true, encoding: .utf8)
+try b.prepareFixes(for: nil, profile: Profile()); try b.prepareFixes(for: nil, profile: Profile())
+let user = try String(contentsOf: b.userRegistry, encoding: .utf8), system = try String(contentsOf: b.systemRegistry, encoding: .utf8)
+check(RedistFix.libraries.allSatisfy { user.components(separatedBy: $0).count == 2 } && user.contains("[Software\\\\Wine\\\\DllOverrides]"), "librerie Microsoft preferite, scritte una volta")
+check(system.components(separatedBy: "DirectX\\\\Jun2010]").count == 2 && system.contains("\"dxsetup\"=dword:00000001"), "DirectX segnato come installato una volta")
+
+// Anti-cheat
+let protected = apps.appendingPathComponent("common/Protetto")
+try fm.createDirectory(at: protected.appendingPathComponent("Binaries/Win64/BattlEye"), withIntermediateDirectories: true)
+try "\"AppState\"\n{\n\t\"appid\"\t\"271590\"\n\t\"name\"\t\"P\"\n\t\"installdir\"\t\"Protetto\"\n}".write(to: apps.appendingPathComponent("appmanifest_271590.acf"), atomically: true, encoding: .utf8)
+check(b.antiCheat(for: "271590") == "BattlEye" && b.antiCheat(for: "10") == nil, "anti-cheat riconosciuto")
+check(b.launchFlags("271590") == "-applaunch 271590", "anti-cheat attivo se non si sceglie altro")
+settings.withoutAntiCheat = ["271590", "10"]; try b.save(settings)
+check(b.launchFlags("271590") == "-applaunch 271590 -nobattleye" && b.launchFlags("10") == "-applaunch 10", "avvio senza anti-cheat solo dove è previsto")
+let oldSettings = try JSONDecoder().decode(Settings.self, from: Data(#"{"games":{},"general":{"hud":true,"metalFX":false,"renderer":"dxmt"}}"#.utf8))
+check(oldSettings.general.renderer == .dxmt && oldSettings.withoutAntiCheat == nil, "impostazioni delle versioni precedenti conservate")
+try fm.removeItem(at: apps.appendingPathComponent("appmanifest_271590.acf"))
+
 // Collegamenti ai giochi
 let links = tmp.appendingPathComponent("Applicazioni finte"), stub = tmp.appendingPathComponent("L'app/STranslator.app")
 try fm.createDirectory(at: links.appendingPathComponent("Gioco- di Prova.app"), withIntermediateDirectories: true)
@@ -147,11 +166,13 @@ check(L("Gioca a %@", "100% %@") == "Gioca a 100% %@", "valori inseriti nei test
 
 // Ambiente nascosto
 check(b.wrapper.path.contains("/.ambiente/"), "nuova installazione nascosta")
-let oldPlace = b.root.appendingPathComponent("SteamWindows.app")
-try fm.moveItem(at: b.wrapper, to: oldPlace)
-check(b.isReady && b.wrapper.path == oldPlace.path, "ambiente della 0.1.0 riconosciuto")
-try b.hideEnvironment()
-check(b.isReady && !fm.fileExists(atPath: oldPlace.path) && b.wrapper.path.contains("/.ambiente/"), "ambiente spostato nella cartella nascosta")
+for (version, place) in [("0.1.0", "SteamWindows.app"), ("0.3.0", ".ambiente/SteamWindows.app")] {
+    let oldPlace = b.root.appendingPathComponent(place)
+    try fm.moveItem(at: b.wrapper, to: oldPlace)
+    check(b.isReady && b.wrapper.path == oldPlace.path, "ambiente della \(version) riconosciuto")
+    try b.hideEnvironment()
+    check(b.isReady && !fm.fileExists(atPath: oldPlace.path) && b.wrapper.path.hasSuffix("/.ambiente/Windows.app"), "ambiente della \(version) spostato")
+}
 
 check(Bridge.fileName("../a/b", fallback: "1") == "-a-b" && Bridge.fileName("...", fallback: "1") == "Gioco 1", "nomi di file sicuri")
 

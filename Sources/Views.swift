@@ -111,9 +111,9 @@ struct Sidebar: View {
                     .foregroundStyle(model.running ? Color.green : .secondary).accessibilityHidden(true)
                 Text(model.running ? L("Steam è aperto") : L("Steam è chiuso")).foregroundStyle(.secondary)
             }
-            Button { model.launch() } label: { Text(L("Apri Steam")).frame(maxWidth: .infinity) }
+            Button { model.launch() } label: { Text(model.running ? L("Mostra Steam") : L("Apri Steam")).frame(maxWidth: .infinity) }
                 .controlSize(.large)
-                .disabled(model.running || model.busy != nil)
+                .disabled(model.busy != nil)
         }
         .padding(14)
         .overlay(alignment: .top) { Divider() }
@@ -216,6 +216,13 @@ struct GameView: View {
         Binding(get: { model.settings.games[game.id] != nil },
                 set: { model.settings.games[game.id] = $0 ? model.settings.general : nil })
     }
+    private var withoutAntiCheat: Binding<Bool> {
+        Binding(get: { model.settings.withoutAntiCheat?.contains(game.id) == true }, set: {
+            var games = model.settings.withoutAntiCheat ?? []
+            if $0 { games.insert(game.id) } else { games.remove(game.id) }
+            model.settings.withoutAntiCheat = games
+        })
+    }
     private var profile: Binding<Profile> {
         Binding(get: { model.settings.profile(for: game.id) }, set: { model.settings.games[game.id] = $0 })
     }
@@ -227,6 +234,16 @@ struct GameView: View {
                 Section(L("Grafica")) {
                     Toggle(L("Usa impostazioni proprie"), isOn: custom)
                     if custom.wrappedValue { ProfileEditor(profile: profile) }
+                }
+                if model.antiCheat[game.id] != nil || AntiCheat.launchWithout[game.id] != nil {
+                    Section("Anti-cheat") {
+                        if let name = model.antiCheat[game.id] {
+                            LabeledContent(name) { Text(L("Online non disponibile su Mac")) }
+                        }
+                        if AntiCheat.launchWithout[game.id] != nil {
+                            Toggle(L("Gioca senza anti-cheat, solo offline"), isOn: withoutAntiCheat)
+                        }
+                    }
                 }
                 Section(L("Collegamento")) {
                     Toggle(L("Mostra in Applicazioni"), isOn: Binding(

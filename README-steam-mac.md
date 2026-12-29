@@ -24,7 +24,9 @@ Steam e i giochi restano programmi Windows: vengono **tradotti** da Wine, Rosett
 4. Al primo avvio Steam si aggiorna e può sembrare bloccato: nella prova ha richiesto circa 12 minuti.
 5. Consigliato in Steam: disattiva l'accelerazione GPU delle pagine web (Impostazioni > Interfaccia) e l'overlay se un gioco va in crash.
 
-I giochi installati compaiono nell'app, ciascuno con impostazioni grafiche proprie. Si avviano dall'app solo a Steam chiuso; altrimenti usa la libreria di Steam.
+I giochi installati compaiono nell'app, ciascuno con impostazioni grafiche proprie. Si avviano dall'app anche con Steam già aperto.
+
+Dalla 0.4.0 Steam non ha un'icona nel Dock: ce l'hanno solo STranslator e il gioco. Se la finestra di Steam è nascosta, premi **Mostra Steam**. Per chiudere del tutto Steam usa **Steam > Esci** nella sua finestra.
 
 Da terminale: `scripts/launch.sh` apre Steam, `scripts/launch.sh <AppID>` avvia un gioco.
 
@@ -44,7 +46,7 @@ Su M4 senza ventola parti da 1280x832 o 1440x900, dettagli medi, limite a 60 FPS
 | Elemento | Posizione |
 |---|---|
 | App | `/Applications/STranslator.app` (copia di `dist/STranslator.app`) |
-| Ambiente Windows, Steam, giochi | `~/Applications/STranslator/.ambiente/SteamWindows.app` (cartella nascosta: in Finder premi Cmd+Maiusc+punto) |
+| Ambiente Windows, Steam, giochi | `~/Applications/STranslator/.ambiente/Windows.app` (cartella nascosta: in Finder premi Cmd+Maiusc+punto) |
 | Download, log, impostazioni | `~/Applications/STranslator/` (`Downloads`, `Logs`, `settings.json`) |
 
 Nessun `sudo`, nessuna modifica alle impostazioni di sistema.
@@ -71,7 +73,7 @@ Nella pagina di ogni gioco attiva **Mostra in Applicazioni**, oppure usa il puls
 - Un collegamento è una piccola app che esegue `STranslator --launch <AppID>`: funziona a Steam chiuso o già aperto. A Steam aperto resta attiva la grafica in uso.
 - Se esiste già un'app con lo stesso nome non viene toccata: il collegamento diventa «Nome (Steam Windows)».
 - **Nome e icona**: apri la pagina del gioco, scrivi il nome e premi **Rinomina**, oppure usa **Scegli immagine…** (PNG, JPEG, HEIC, WebP, ICO, ICNS). **Usa la copertina** rimette l'icona originale. Le immagini con sfondo trasparente restano intere, le altre vengono ritagliate in un quadrato.
-- `SteamWindows` non compare più in Spotlight né tra le app: dalla 0.2.0 sta in una cartella nascosta. Chi arriva dalla 0.1.0 lo trova spostato alla prima apertura con Steam chiuso, senza reinstallare nulla. Per annullare: chiudi STranslator e riporta `SteamWindows.app` in `~/Applications/STranslator`; la 0.2.0 però la nasconderà di nuovo.
+- `SteamWindows` non esiste più come app: dalla 0.4.0 l'ambiente si chiama `Windows.app` e sta in una cartella nascosta. Contiene Steam, i giochi, i salvataggi e l'accesso, quindi non va eliminato. Chi arriva da una versione precedente lo trova spostato alla prima apertura con Steam chiuso, senza reinstallare nulla. Per tornare alla 0.3.0 rinominalo in `SteamWindows.app`.
 - Disattivando l'interruttore il collegamento va nel Cestino e il gioco resta installato. «Disinstalla tutto» rimuove anche i collegamenti. Se disinstalli un gioco da Steam, togli il collegamento a mano.
 
 ## Aggiornare, salvare, rimuovere
@@ -108,6 +110,21 @@ Le correzioni sono reversibili e controllano di agire solo sui file per cui sono
 | --- | --- | --- | --- |
 | Video dei giochi Unreal Engine | Video neri o invisibili nei giochi che usano Electra/Media Foundation, come Femme in Drunken Goddess Reflux | 4 byte di `SharedSupport/wine/lib/wine/x86_64-windows/winegstreamer.dll`: il decodificatore H.264 dichiara `MF_SA_D3D_AWARE` e `MF_SA_D3D11_AWARE` = 0 e consegna i fotogrammi in memoria normale invece che come texture D3D11 NV12, che Metal non crea. Solo se il file ha SHA-256 `49a9b6b3…` (motore 10.0_8); il risultato deve avere `56db490c…`. | Interruttore in **Correzioni**, a Steam chiuso: rimette i 4 byte e il file torna identico all'originale. |
 | DLSS → MetalFX | Con D3DMetal e MetalFX attivo, l'opzione DLSS non compare nei giochi (Sikarugir issue 314) | Aggiunge a `prefix/system.reg` la chiave `HKLM\System\ControlSet001\Services\nvlddmkm\NGXCore`, valore `NGXPath` = `C:\Windows\System32`. Si attiva da sola all'avvio quando il profilo usa D3DMetal con MetalFX. | A Steam chiuso, togli da `system.reg` la sezione `NGXCore` (3 righe in fondo al file). La chiave è innocua anche se resta. |
+| Visual C++ reinstallato a ogni avvio | I giochi Unreal Engine leggono la versione di `msvcp140_2.dll`, che la copia di Wine non ha, e rilanciano ogni volta `vc_redist` | Aggiunge a `prefix/user.reg`, sezione `Software\Wine\DllOverrides`, `native,builtin` per otto librerie Visual C++: Wine usa quelle Microsoft già installate. | A Steam chiuso, togli da `user.reg` le righe con `"native,builtin"`. STranslator le rimette al prossimo avvio. |
+| DirectX 9 reinstallato a ogni avvio | `DXSETUP` fallisce sotto Wine e Steam lo ripete | In `prefix/system.reg`, sezione `Valve\Steam\Apps\CommonRedist\DirectX\Jun2010`, imposta `dxsetup` = 1: Steam lo considera già eseguito. **Effetto non ancora provato avviando un gioco.** | A Steam chiuso, togli la riga `"dxsetup"`. |
+| Icone doppie nel Dock | `Steam.exe` e `steamwebhelper.exe` avevano ciascuno la propria icona | Carica `SharedSupport/stranslator-dock.dylib` (sorgente `Native/dock.m`) nei processi Wine con `DYLD_INSERT_LIBRARIES`. Agisce solo sui programmi di Steam e sugli installatori, non sui giochi. | Avviare con la 0.3.0. |
+
+## Anti-cheat
+
+Easy Anti-Cheat, BattlEye, EA Javelin e simili non funzionano con Wine su Mac. STranslator li riconosce dai file del gioco e lo segnala nella sua pagina; non li modifica e non li aggira, perché porterebbe al ban.
+
+**Gioca senza anti-cheat, solo offline** compare soltanto dove l'editore prevede un avvio senza anti-cheat. Non è ancora stato provato su un gioco vero.
+
+| Gioco | Cosa fa l'interruttore | Resta escluso |
+| --- | --- | --- |
+| Grand Theft Auto V Legacy ed Enhanced | Aggiunge `-nobattleye` | GTA Online |
+| ARK: Survival Ascended | Apre la scelta di avvio di Steam: scegli la voce senza BattlEye | Server ufficiali |
+| Halo: The Master Chief Collection | Apre la scelta di avvio di Steam: scegli la voce senza anti-cheat | Multigiocatore ufficiale |
 
 Problemi senza correzione:
 
@@ -119,7 +136,7 @@ Problemi senza correzione:
 
 | Gioco | Stato atteso | Note |
 |---|---|---|
-| KinitoPET (2075070) | Funziona con problemi (ProtonDB Bronze, 25 rapporti Linux; nessun rapporto Mac) | Unity, nessun anti-cheat. Noti sotto Wine: sfondo nero al posto del wallpaper, app finte (fotocamera, Paint) che non si aprono, volume non modificato dal gioco, crash premendo "Print" dopo il minigioco di Sam, possibili blocchi di un messaggio. Se il gioco chiede la fotocamera, macOS lo chiede a SteamWindows: puoi rifiutare. |
+| KinitoPET (2075070) | Funziona con problemi (ProtonDB Bronze, 25 rapporti Linux; nessun rapporto Mac) | Unity, nessun anti-cheat. Noti sotto Wine: sfondo nero al posto del wallpaper, app finte (fotocamera, Paint) che non si aprono, volume non modificato dal gioco, crash premendo "Print" dopo il minigioco di Sam, possibili blocchi di un messaggio. Se il gioco chiede la fotocamera, macOS lo chiede a nome di STranslator: puoi rifiutare. |
 | Drunken Goddess Reflux (4150720) | Funziona con problemi su Mac; correzione disponibile, **non ancora provata nel gioco** (ProtonDB Platinum su Linux, 188 rapporti) | Unreal Engine 5, nessun anti-cheat, circa 2 GB. Senza correzione i video non si vedono, e Femme è un video (highball-db issue 1817). STranslator attiva da sola la correzione «Video dei giochi Unreal Engine» quando lo avvii con **Gioca**; se lo avvii dalla libreria di Steam, attivala prima a mano. Segnalato anche un caso di tastiera che non risponde su M4. |
 
 ## Limiti

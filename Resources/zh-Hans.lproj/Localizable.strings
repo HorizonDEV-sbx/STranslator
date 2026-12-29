@@ -15,7 +15,6 @@
 "Il template scaricato non contiene l'ambiente atteso." = "下载的模板不包含所需的环境。";
 "Completa prima l'installazione." = "请先完成安装。";
 "ID gioco non valido: %@" = "游戏 ID 无效：%@";
-"Steam per Windows è già aperto." = "Windows 版 Steam 已打开。";
 "Chiudi prima Steam per Windows." = "请先关闭 Windows 版 Steam。";
 "Componente di avvio mancante nell'ambiente." = "环境中缺少启动组件。";
 "%@ è terminato con errore %@. Dettagli in %@." = "%@ 已终止，错误 %@。详情见 %@。";
@@ -114,3 +113,6 @@
 "Spazio su disco" = "磁盘空间";
 "%@ liberi, giochi esclusi ne servono circa 10 GB" = "可用 %@；不含游戏约需 10 GB";
 "Installa Steam per Windows" = "安装 Windows 版 Steam";
+"Mostra Steam" = "显示 Steam";
+"Online non disponibile su Mac" = "Mac 上无法进行在线游戏";
+"Gioca senza anti-cheat, solo offline" = "不使用反作弊运行（仅限离线）";

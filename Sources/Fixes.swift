@@ -48,6 +48,19 @@ enum NGXFix {
     static let value = "\"NGXPath\"=\"C:\\\\Windows\\\\System32\""
 }
 
+/// Componenti Microsoft reinstallati a ogni avvio.
+enum RedistFix {
+    /// I giochi Unreal Engine leggono la versione di msvcp140_2.dll in System32. Wine presenta al suo posto
+    /// la propria copia, senza numero di versione, e il gioco rilancia ogni volta vc_redist.
+    /// Così Wine usa le librerie Microsoft, se sono installate, altrimenti le proprie.
+    static let overrides = "[Software\\\\Wine\\\\DllOverrides]"
+    static let libraries = ["concrt140", "msvcp140", "msvcp140_1", "msvcp140_2", "msvcp140_atomic_wait",
+                            "msvcp140_codecvt_ids", "vcruntime140", "vcruntime140_1"].map { "\"\($0)\"=\"native,builtin\"" }
+    /// DXSETUP di DirectX 9 fallisce sotto Wine, che ha già le proprie librerie: Steam lo ripete finché non risulta eseguito.
+    static let directX = "[Software\\\\Wow6432Node\\\\Valve\\\\Steam\\\\Apps\\\\CommonRedist\\\\DirectX\\\\Jun2010]"
+    static let directXDone = "\"dxsetup\"=dword:00000001"
+}
+
 extension Bridge {
     var gstreamerDLL: URL {
         wrapper.appendingPathComponent("Contents/SharedSupport/wine/lib/wine/x86_64-windows/winegstreamer.dll")
@@ -80,24 +93,52 @@ extension Bridge {
         try changed.write(to: gstreamerDLL, options: .atomic)
     }
 
-    var hasNGXPath: Bool {
-        guard let data = try? Data(contentsOf: systemRegistry) else { return false }
-        return data.range(of: Data(NGXFix.section.utf8)) != nil
+    var userRegistry: URL { systemRegistry.deletingLastPathComponent().appendingPathComponent("user.reg") }
+
+    var hasNGXPath: Bool { registry(systemRegistry, NGXFix.section, contains: NGXFix.value) }
+    func ensureNGXPath() throws { try addToRegistry(systemRegistry, NGXFix.section, [NGXFix.value]) }
+
+    /// True se una sezione con questo nome contiene la riga.
+    func registry(_ file: URL, _ section: String, contains line: String) -> Bool {
+        guard let data = try? Data(contentsOf: file) else { return false }
+        var inside = false
+        for row in String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline) {
+            if row.hasPrefix("[") { inside = row.lowercased().hasPrefix(section.lowercased()) } else if inside, row == line { return true }
+        }
+        return false
     }
 
-    /// Aggiunge la chiave NGXPath. Wine riscrive system.reg mentre è aperto, quindi si modifica solo a Wine chiuso.
-    func ensureNGXPath() throws {
-        guard !hasNGXPath, !isRunning, FileManager.default.fileExists(atPath: systemRegistry.path) else { return }
-        let handle = try FileHandle(forWritingTo: systemRegistry)
+    /// Aggiunge le righe che mancano: Wine unisce da solo le sezioni con lo stesso nome.
+    /// Wine riscrive il registro mentre è aperto, quindi si modifica solo a Wine chiuso.
+    func addToRegistry(_ file: URL, _ section: String, _ lines: [String]) throws {
+        guard !isRunning, FileManager.default.fileExists(atPath: file.path) else { return }
+        let missing = lines.filter { !registry(file, section, contains: $0) }
+        guard !missing.isEmpty else { return }
+        let handle = try FileHandle(forWritingTo: file)
         defer { try? handle.close() }
         try handle.seekToEnd()
         let time = Int(Date().timeIntervalSince1970)
-        try handle.write(contentsOf: Data("\n\(NGXFix.section) \(time)\n\(NGXFix.value)\n".utf8))
+        try handle.write(contentsOf: Data("\n\(section) \(time)\n\(missing.joined(separator: "\n"))\n".utf8))
+    }
+
+    /// Comando che carica la libreria per il Dock (Native/dock.m) nei processi Wine.
+    func dockCommand() throws -> String {
+        guard let source = Bundle.main.url(forResource: "dock", withExtension: "dylib") else { return "" }
+        let fm = FileManager.default
+        let library = wrapper.appendingPathComponent("Contents/SharedSupport/stranslator-dock.dylib")
+        if !fm.contentsEqual(atPath: source.path, andPath: library.path) {
+            // File nuovo e non sovrascritto: i processi già aperti usano ancora il precedente.
+            try? fm.removeItem(at: library)
+            try fm.copyItem(at: source, to: library)
+        }
+        return "export DYLD_INSERT_LIBRARIES='\(library.path.replacingOccurrences(of: "'", with: "'\\''"))'"
     }
 
     /// Correzioni da applicare prima di avviare Steam o un gioco.
     func prepareFixes(for appID: String?, profile: Profile) throws {
         if let appID, VideoFix.games.contains(appID) { try setVideoFix(true) }
+        try addToRegistry(userRegistry, RedistFix.overrides, RedistFix.libraries)
+        try addToRegistry(systemRegistry, RedistFix.directX, [RedistFix.directXDone])
         if profile.metalFX && profile.renderer == .d3dmetal { try ensureNGXPath() }
     }
 }

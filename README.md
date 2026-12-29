@@ -33,7 +33,7 @@ Documentazione completa, stato delle verifiche, problemi noti e note per gioco: 
 
 ## Avvertenze
 
-- Usa solo giochi che possiedi su Steam. Non tocca DRM né anti-cheat; i giochi con anti-cheat a livello kernel non funzionano.
+- Usa solo giochi che possiedi su Steam. Non aggira DRM né anti-cheat: l'online dei giochi con Easy Anti-Cheat, BattlEye e simili non funziona su Mac.
 - Non è supportato da Valve, dal progetto Wine né da Sikarugir. Aggiornamenti di Steam, dei giochi o di macOS possono romperlo.
 - Il motore Sikarugir non è autenticato da Apple: usarlo significa fidarsi di quel progetto. Questo repository non lo ridistribuisce, lo scarica dalle release ufficiali.
 

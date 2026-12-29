@@ -15,7 +15,6 @@
 "Il template scaricato non contiene l'ambiente atteso." = "The downloaded template doesn’t contain the expected environment.";
 "Completa prima l'installazione." = "Finish the installation first.";
 "ID gioco non valido: %@" = "Invalid game ID: %@";
-"Steam per Windows è già aperto." = "Steam for Windows is already open.";
 "Chiudi prima Steam per Windows." = "Close Steam for Windows first.";
 "Componente di avvio mancante nell'ambiente." = "The environment’s launch component is missing.";
 "%@ è terminato con errore %@. Dettagli in %@." = "%@ ended with error %@. Details in %@.";
@@ -114,3 +113,6 @@
 "Spazio su disco" = "Disk space";
 "%@ liberi, giochi esclusi ne servono circa 10 GB" = "%@ free; about 10 GB needed, not counting games";
 "Installa Steam per Windows" = "Install Steam for Windows";
+"Mostra Steam" = "Show Steam";
+"Online non disponibile su Mac" = "Online play isn’t available on Mac";
+"Gioca senza anti-cheat, solo offline" = "Play without anti-cheat, offline only";

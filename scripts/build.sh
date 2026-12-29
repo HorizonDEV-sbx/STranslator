@@ -3,7 +3,7 @@
 # Richiede Xcode o i Command Line Tools.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-version="${STRANSLATOR_VERSION:-0.3.0}"
+version="${STRANSLATOR_VERSION:-0.4.0}"
 work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
 app="$work/STranslator.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$work/icon.iconset" dist
@@ -11,6 +11,10 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$work/icon.iconset" di
 swiftc -O -swift-version 5 -parse-as-library -target arm64-apple-macosx14.6 \
   Sources/*.swift -o "$app/Contents/MacOS/STranslator"
 ditto Resources "$app/Contents/Resources"
+# Caricata nei processi Wine (x86_64): tiene Steam fuori dal Dock
+clang -fobjc-arc -O2 -Wall -dynamiclib -arch arm64 -arch x86_64 -mmacosx-version-min=14.6 -framework Foundation \
+  Native/dock.m -o "$app/Contents/Resources/dock.dylib"
+codesign --force --sign - "$app/Contents/Resources/dock.dylib"
 swift scripts/icon.swift "$work/icon.iconset"
 iconutil -c icns "$work/icon.iconset" -o "$app/Contents/Resources/AppIcon.icns"
 cat > "$app/Contents/Info.plist" <<PLIST

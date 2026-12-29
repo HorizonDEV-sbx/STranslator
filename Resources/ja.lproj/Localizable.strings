@@ -15,7 +15,6 @@
 "Il template scaricato non contiene l'ambiente atteso." = "ダウンロードしたテンプレートに必要な環境が含まれていません。";
 "Completa prima l'installazione." = "先にインストールを完了してください。";
 "ID gioco non valido: %@" = "無効なゲームID: %@";
-"Steam per Windows è già aperto." = "Windows版Steamはすでに開いています。";
 "Chiudi prima Steam per Windows." = "先にWindows版Steamを終了してください。";
 "Componente di avvio mancante nell'ambiente." = "環境の起動コンポーネントがありません。";
 "%@ è terminato con errore %@. Dettagli in %@." = "%@がエラー%@で終了しました。詳細: %@";
@@ -114,3 +113,6 @@
 "Spazio su disco" = "ディスク容量";
 "%@ liberi, giochi esclusi ne servono circa 10 GB" = "空き%@。ゲームを除いて約10 GB必要です";
 "Installa Steam per Windows" = "Windows版Steamをインストール";
+"Mostra Steam" = "Steamを表示";
+"Online non disponibile su Mac" = "Macではオンラインプレイを利用できません";
+"Gioca senza anti-cheat, solo offline" = "アンチチートなしでプレイ（オフラインのみ）";

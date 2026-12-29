@@ -66,6 +66,9 @@ struct Profile: Codable, Equatable {
             "WINEESYNC": 1,
             "WINEMSYNC": 1,
             "Symlinks In User Folder": 0,
+            // Il lanciatore non è un'app da mostrare: niente Dock, e nelle richieste di macOS compare STranslator.
+            "LSUIElement": true,
+            "CFBundleName": "STranslator",
         ]
     }
 }
@@ -73,6 +76,8 @@ struct Profile: Codable, Equatable {
 struct Settings: Codable {
     var general = Profile()
     var games: [String: Profile] = [:]
+    /// Giochi da avviare senza anti-cheat. Opzionale: i file delle versioni precedenti non hanno questa chiave.
+    var withoutAntiCheat: Set<String>?
     func profile(for appID: String?) -> Profile { appID.flatMap { games[$0] } ?? general }
 }
 
@@ -103,16 +108,19 @@ final class Bridge {
     private var fm: FileManager { .default }
     var shortcutFolders = Bridge.defaultShortcutFolders
     // Nessuno spazio nel nome: riduce i rischi con gli script interni del wrapper.
-    // Sta in una cartella che inizia con un punto: così Spotlight e l'elenco delle app non mostrano SteamWindows.
-    private var hiddenWrapper: URL { root.appendingPathComponent(".ambiente/SteamWindows.app") }
-    private var visibleWrapper: URL { root.appendingPathComponent("SteamWindows.app") } // fino alla 0.1.0
-    var wrapper: URL { fm.fileExists(atPath: visibleWrapper.path) ? visibleWrapper : hiddenWrapper }
+    // Sta in una cartella che inizia con un punto: così Spotlight e l'elenco delle app non lo mostrano.
+    private var hiddenWrapper: URL { root.appendingPathComponent(".ambiente/Windows.app") }
+    /// Posizioni usate fino alla 0.1.0 e fino alla 0.3.0.
+    private var oldWrapper: URL? {
+        ["SteamWindows.app", ".ambiente/SteamWindows.app"].map { root.appendingPathComponent($0) }.first { fm.fileExists(atPath: $0.path) }
+    }
+    var wrapper: URL { fm.fileExists(atPath: hiddenWrapper.path) ? hiddenWrapper : oldWrapper ?? hiddenWrapper }
 
-    /// Sposta l'ambiente delle versioni precedenti nella cartella nascosta. Solo a Steam chiuso.
+    /// Sposta l'ambiente delle versioni precedenti al posto attuale. Solo a Steam chiuso.
     func hideEnvironment() throws {
-        guard fm.fileExists(atPath: visibleWrapper.path), !fm.fileExists(atPath: hiddenWrapper.path), !isRunning else { return }
+        guard !fm.fileExists(atPath: hiddenWrapper.path), let old = oldWrapper, !isRunning else { return }
         try fm.createDirectory(at: hiddenWrapper.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try fm.moveItem(at: visibleWrapper, to: hiddenWrapper)
+        try fm.moveItem(at: old, to: hiddenWrapper)
     }
     var downloads: URL { root.appendingPathComponent("Downloads") }
     var logs: URL { root.appendingPathComponent("Logs") }
@@ -189,7 +197,10 @@ final class Bridge {
     }
 
     func apply(_ profile: Profile, program: String = "/Program Files (x86)/Steam/Steam.exe", flags: String = "") throws {
-        try updatePlist(profile.plistValues(program: program, flags: flags))
+        var values = profile.plistValues(program: program, flags: flags)
+        let commands = [values["CLI Custom Commands"] as? String ?? "", try dockCommand()].filter { !$0.isEmpty }
+        values["CLI Custom Commands"] = commands.joined(separator: "; ")
+        try updatePlist(values)
     }
 
     private func updatePlist(_ values: [String: Any]) throws {
@@ -297,16 +308,16 @@ final class Bridge {
         if let appID, !Self.isValidAppID(appID) { throw BridgeError.message(L("ID gioco non valido: %@", appID)) }
         if isRunning {
             // Un secondo avvio passa la richiesta allo Steam già aperto. La grafica resta quella in uso.
-            guard let appID else { throw BridgeError.message(L("Steam per Windows è già aperto.")) }
-            if VideoFix.games.contains(appID) { try setVideoFix(true) }
-            try updatePlist(["Program Flags": "-applaunch \(appID)"])
+            // Senza un gioco, riporta davanti la finestra di Steam: non ha un'icona nel Dock.
+            if let appID, VideoFix.games.contains(appID) { try setVideoFix(true) }
+            try updatePlist(["Program Flags": appID.map(launchFlags) ?? "steam://open/main"])
             try await run("/usr/bin/open", ["-n", wrapper.path], log: "launch.log")
             return
         }
         try hideEnvironment()
         let profile = loadSettings().profile(for: appID)
         try prepareFixes(for: appID, profile: profile)
-        try apply(profile, flags: appID.map { "-applaunch \($0)" } ?? "")
+        try apply(profile, flags: appID.map(launchFlags) ?? "")
         try await run("/usr/bin/open", [wrapper.path], log: "launch.log")
     }
 
@@ -324,14 +335,15 @@ final class Bridge {
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
+    static func manifestValue(_ key: String, in text: String) -> String? {
+        guard let regex = try? NSRegularExpression(pattern: "(?im)^\\s*\"\(key)\"\\s+\"([^\"]*)\""),
+              let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+              let range = Range(match.range(at: 1), in: text) else { return nil }
+        return String(text[range])
+    }
+
     static func parseManifest(_ text: String) -> Game? {
-        func value(_ key: String) -> String? {
-            guard let regex = try? NSRegularExpression(pattern: "(?im)^\\s*\"\(key)\"\\s+\"([^\"]*)\""),
-                  let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
-                  let range = Range(match.range(at: 1), in: text) else { return nil }
-            return String(text[range])
-        }
-        guard let id = value("appid"), !id.isEmpty, let name = value("name") else { return nil }
+        guard let id = manifestValue("appid", in: text), !id.isEmpty, let name = manifestValue("name", in: text) else { return nil }
         return Game(id: id, name: name)
     }
 

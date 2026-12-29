@@ -47,6 +47,7 @@ final class Model: ObservableObject {
     @Published var error: String?
     @Published var shortcuts: [String: URL] = [:]
     @Published var artwork: [String: Artwork] = [:]
+    @Published var antiCheat: [String: String] = [:]
     @Published var selection: Page? = .library
     @Published var language = Localization.choice { didSet { Localization.choice = language } }
     @Published var update = UpdateState.idle
@@ -75,7 +76,10 @@ final class Model: ObservableObject {
         macSteamRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: "com.valvesoftware.steam").isEmpty
         videoFix = ready ? bridge.videoFixState : .unknown
         let found = ready ? bridge.installedGames() : []
-        if found != games { games = found }
+        if found != games {
+            games = found
+            antiCheat = found.reduce(into: [:]) { $0[$1.id] = bridge.antiCheat(for: $1.id) }
+        }
         if case .game(let id) = selection, !found.contains(where: { $0.id == id }) { selection = .library }
         // Steam salva le immagini con calma: riprova finché manca la copertina.
         for game in found where artwork[game.id]?.cover == nil {
