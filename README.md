@@ -39,4 +39,4 @@ Documentazione completa, stato delle verifiche, problemi noti e note per gioco: 
 
 ## Licenza
 
-[MIT](LICENSE) per il codice di questo repository. Non copre Sikarugir, Wine, Steam né i giochi, che hanno le proprie condizioni.
+[Made by Horizon (MBHD)](LICENSE) per il codice di questo repository. Non copre Sikarugir, Wine, Steam né i giochi, che hanno le proprie condizioni.
